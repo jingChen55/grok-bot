@@ -9,7 +9,7 @@
 ├── grok-bot-android/          # 原生 Android App (Kotlin + Jetpack Compose + OkHttp SSE)
 ├── pc-gateway/                # 零依赖 Node.js PC Agent 网关 + Web 控制台 + 一键后台服务安装脚本
 │   ├── server.mjs             # 网关主程序 (SSE 多 Agent / 高危审批 / 多源热脉 / 本地语音转写)
-│   ├── public/index.html      # 可操作 Web 控制台 (概览配对 / 实时对话 / 审批任务 / 热脉 / 配置日志)
+│   ├── public/index.html      # 极简 Web 运维页（仅保留网关配置与实时日志）
 │   ├── install.sh             # macOS launchd / Linux systemd 一键安装为后台服务脚本
 │   ├── uninstall.sh           # 一键卸载后台服务脚本
 │   └── pi-mobile-bridge.ts    # 可选 pi / omp 工具拦截扩展插件

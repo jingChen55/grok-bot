@@ -1449,6 +1449,7 @@ const server = http.createServer(async (req, res) => {
         if (approve) persistedState.stats.totalShellApprovals += 1;
         saveState();
       }
+      logInfo(`审批决策 ${approvalId}: ${approve ? "APPROVED" : "DENIED"} (by ${body.deviceId || "unknown"})`);
 
       const waiter = pendingApprovalWaiters.get(approvalId);
       if (waiter) {
@@ -1606,6 +1607,7 @@ const server = http.createServer(async (req, res) => {
         });
         const parsed = JSON.parse(sttRaw.trim());
         const text = String(parsed.text || "").trim();
+        logInfo(`语音转写完成 (${parsed.provider || "apple.speech"}): "${text.slice(0, 40)}"`);
         return sendJson(res, 200, {
           text,
           language: parsed.language || "zh-CN",
@@ -1650,6 +1652,7 @@ const server = http.createServer(async (req, res) => {
 
       const prompt = String(body.prompt || "").trim();
       const options = { ...(body.options || {}), attachments: body.attachments || [] };
+      logInfo(`收到流式请求 [${agent.id}] @ ${workspace.name}: "${prompt.slice(0, 48)}"`);
 
       upsertRun({
         id: runId,

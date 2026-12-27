@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Grok Bot PC Gateway · 控制台</title>
+  <title>Grok Bot PC 网关 · 配置与实时日志</title>
   <style>
     :root {
       --bg: #07090d;
@@ -19,12 +19,7 @@
       --cyan-soft: rgba(56, 189, 248, 0.14);
       --emerald: #34d399;
       --emerald-soft: rgba(52, 211, 153, 0.14);
-      --ember: #fb923c;
-      --ember-soft: rgba(251, 146, 60, 0.14);
       --rose: #fb7185;
-      --rose-soft: rgba(251, 113, 133, 0.14);
-      --violet: #a78bfa;
-      --violet-soft: rgba(167, 139, 250, 0.14);
       --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
       --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
     }
@@ -38,148 +33,51 @@
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    .shell {
-      display: grid;
-      grid-template-columns: 248px 1fr;
-      min-height: 100vh;
-    }
-    aside {
-      background: var(--surface1);
-      border-right: 1px solid var(--hairline);
-      padding: 20px 14px;
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 20px 44px;
       display: flex;
       flex-direction: column;
       gap: 18px;
-      position: sticky;
-      top: 0;
-      height: 100vh;
     }
-    .brand {
-      padding: 4px 10px;
+    .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
     }
-    .brand-title {
-      font-weight: 700;
-      font-size: 16px;
-      letter-spacing: -0.3px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background: var(--emerald);
-      box-shadow: 0 0 10px var(--emerald);
-    }
-    .dot.offline { background: var(--rose); box-shadow: 0 0 10px var(--rose); }
-    .nav {
+    .title-wrap {
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
-    .nav button {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--ink2);
-      padding: 10px 12px;
-      border-radius: 12px;
-      text-align: left;
-      font-size: 13.5px;
-      font-weight: 500;
-      cursor: pointer;
+    .title-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      transition: all 0.15s ease;
+      gap: 10px;
     }
-    .nav button:hover { background: var(--surface2); color: var(--ink1); }
-    .nav button.active {
-      background: var(--surface2);
-      border-color: var(--hairline-strong);
-      color: var(--ink1);
-      font-weight: 600;
+    h1 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
     }
-    .badge {
-      font-family: var(--mono);
-      font-size: 11px;
-      padding: 1px 7px;
-      border-radius: 999px;
-      background: var(--surface3);
+    .sub {
       color: var(--ink2);
-    }
-    .badge.warn { background: var(--ember); color: #090b10; font-weight: 700; }
-    .side-meta {
-      margin-top: auto;
-      padding: 12px;
-      border-radius: 14px;
-      background: var(--surface2);
-      border: 1px solid var(--hairline);
-      font-size: 12px;
-      color: var(--ink2);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .mono { font-family: var(--mono); }
-    main {
-      padding: 24px 28px 40px;
-      max-width: 1260px;
-      width: 100%;
-    }
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 22px;
-      flex-wrap: wrap;
-    }
-    .topbar h1 { margin: 0; font-size: 22px; letter-spacing: -0.4px; }
-    .topbar .sub { color: var(--ink2); font-size: 12.5px; margin-top: 2px; }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .btn {
-      background: var(--surface2);
-      color: var(--ink1);
-      border: 1px solid var(--hairline-strong);
-      border-radius: 11px;
-      padding: 8px 13px;
       font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
     }
-    .btn:hover { background: var(--surface3); }
-    .btn.primary { background: #f3f6fb; color: #07090d; border-color: #f3f6fb; }
-    .btn.primary:hover { opacity: 0.92; }
-    .btn.cyan { background: var(--cyan-soft); color: var(--cyan); border-color: rgba(56,189,248,0.35); }
-    .btn.danger { background: var(--rose-soft); color: var(--rose); border-color: rgba(251,113,133,0.35); }
-    .btn.success { background: var(--emerald-soft); color: var(--emerald); border-color: rgba(52,211,153,0.35); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .grid { display: grid; gap: 14px; }
-    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .card {
-      background: var(--surface1);
-      border: 1px solid var(--hairline);
-      border-radius: 18px;
-      padding: 16px 18px;
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+      flex-shrink: 0;
     }
-    .card-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--ink2);
-      margin-bottom: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .stat-val { font-size: 24px; font-weight: 700; font-family: var(--mono); letter-spacing: -0.5px; }
-    .stat-sub { font-size: 11.5px; color: var(--ink3); margin-top: 4px; }
+    .dot.offline { background: var(--rose); box-shadow: 0 0 10px var(--rose); }
+    .mono { font-family: var(--mono); }
     .pill {
       display: inline-flex;
       align-items: center;
@@ -191,159 +89,121 @@
       font-family: var(--mono);
     }
     .pill.ok { background: var(--emerald-soft); color: var(--emerald); }
-    .pill.warn { background: var(--ember-soft); color: var(--ember); }
-    .pill.err { background: var(--rose-soft); color: var(--rose); }
     .pill.info { background: var(--cyan-soft); color: var(--cyan); }
-    .pill.violet { background: var(--violet-soft); color: var(--violet); }
-    .kv-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      padding: 9px 0;
-      border-bottom: 1px solid var(--hairline);
+    .card {
+      background: var(--surface1);
+      border: 1px solid var(--hairline);
+      border-radius: 18px;
+      padding: 18px 20px;
     }
-    .kv-row:last-child { border-bottom: none; }
-    .kv-label { color: var(--ink2); font-size: 12.5px; }
-    .kv-val { font-family: var(--mono); font-size: 12.5px; color: var(--ink1); display: flex; align-items: center; gap: 8px; }
-    .section { display: none; }
-    .section.active { display: block; }
-    input, select, textarea {
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--ink1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
       background: var(--surface2);
       color: var(--ink1);
       border: 1px solid var(--hairline-strong);
-      border-radius: 11px;
-      padding: 9px 12px;
-      font-family: var(--sans);
-      font-size: 13.5px;
-      outline: none;
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
     }
-    input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
-    .chat-box {
-      display: flex;
-      flex-direction: column;
-      height: calc(100vh - 180px);
-      min-height: 460px;
-      background: var(--surface1);
-      border: 1px solid var(--hairline);
-      border-radius: 20px;
-      overflow: hidden;
-    }
-    .chat-toolbar {
-      display: flex;
+    .btn:hover { background: var(--surface3); }
+    .btn.primary { background: #f3f6fb; color: #07090d; border-color: #f3f6fb; }
+    .btn.primary:hover { opacity: 0.92; }
+    .btn.cyan { background: var(--cyan-soft); color: var(--cyan); border-color: rgba(56, 189, 248, 0.35); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .endpoint-strip {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--hairline);
-      background: var(--surface2);
-      flex-wrap: wrap;
-      align-items: center;
+      margin-bottom: 16px;
     }
-    .chat-messages {
-      flex: 1;
-      overflow-y: auto;
-      padding: 18px;
+    .endpoint-box {
+      background: var(--surface2);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 10px 12px;
       display: flex;
-      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .endpoint-label { font-size: 11.5px; color: var(--ink3); }
+    .endpoint-url { font-family: var(--mono); font-size: 12.5px; color: var(--cyan); margin-top: 2px; word-break: break-all; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 14px;
     }
-    .msg {
-      max-width: 86%;
-      padding: 12px 15px;
-      border-radius: 16px;
-      border: 1px solid var(--hairline);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .msg.user {
-      align-self: flex-end;
-      background: var(--surface3);
-      border-bottom-right-radius: 5px;
-    }
-    .msg.ai {
-      align-self: flex-start;
-      background: var(--surface2);
-      border-bottom-left-radius: 5px;
-    }
-    .msg-meta {
-      font-size: 11px;
-      color: var(--ink3);
-      font-family: var(--mono);
-      margin-bottom: 6px;
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-    .trace-box {
-      background: rgba(0, 0, 0, 0.35);
-      border: 1px solid var(--hairline);
-      border-radius: 10px;
-      padding: 8px 10px;
-      margin: 6px 0 8px;
-      font-family: var(--mono);
-      font-size: 11.5px;
-      color: var(--ink2);
-    }
-    .code-box {
-      background: #05070b;
-      border: 1px solid var(--hairline-strong);
-      border-radius: 12px;
-      margin-top: 10px;
-      overflow: hidden;
-    }
-    .code-head {
-      background: rgba(255,255,255,0.04);
-      padding: 6px 10px;
-      font-family: var(--mono);
-      font-size: 11.5px;
-      color: var(--ink2);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .code-body {
-      padding: 10px 12px;
-      margin: 0;
-      font-family: var(--mono);
-      font-size: 12px;
-      color: #dbe6f7;
-      overflow-x: auto;
-    }
-    .chat-composer {
-      padding: 12px 14px;
-      border-top: 1px solid var(--hairline);
-      display: flex;
-      gap: 10px;
-      align-items: flex-end;
-      background: var(--surface1);
-    }
-    .chat-composer textarea {
-      flex: 1;
-      resize: none;
-      min-height: 44px;
-      max-height: 130px;
-    }
-    .list-stack { display: flex; flex-direction: column; gap: 10px; }
-    .run-card {
-      background: var(--surface2);
-      border: 1px solid var(--hairline);
-      border-radius: 15px;
-      padding: 13px 15px;
+    .field {
       display: flex;
       flex-direction: column;
+      gap: 6px;
+    }
+    .field.full { grid-column: 1 / -1; }
+    .field label {
+      font-size: 12px;
+      color: var(--ink2);
+      font-weight: 500;
+    }
+    .input-row {
+      display: flex;
       gap: 8px;
     }
-    .run-card.pending { border-color: rgba(251, 146, 60, 0.5); }
+    input[type="text"], input[type="password"], input[type="number"] {
+      width: 100%;
+      background: var(--surface2);
+      color: var(--ink1);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-family: var(--mono);
+      font-size: 13px;
+      outline: none;
+    }
+    input:focus { border-color: var(--cyan); }
+    .hint {
+      font-size: 11.5px;
+      color: var(--ink3);
+    }
     .log-box {
       background: #05070b;
       border: 1px solid var(--hairline);
       border-radius: 12px;
-      padding: 12px;
+      padding: 13px 14px;
       font-family: var(--mono);
       font-size: 12px;
-      color: #c7d4e8;
-      max-height: 420px;
+      line-height: 1.6;
+      color: #cbd7ea;
+      height: 390px;
       overflow-y: auto;
       white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ink2);
+      cursor: pointer;
+      user-select: none;
     }
     .toast {
       position: fixed;
@@ -356,7 +216,7 @@
       border-radius: 999px;
       font-size: 12.5px;
       font-weight: 600;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease;
@@ -375,32 +235,18 @@
     }
     .auth-overlay.show { display: flex; }
     .auth-card {
-      width: 390px;
+      width: 380px;
       max-width: 92vw;
       background: var(--surface1);
       border: 1px solid var(--hairline-strong);
-      border-radius: 22px;
-      padding: 24px;
+      border-radius: 20px;
+      padding: 22px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
-    .tabs-inline { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-    .tabs-inline button {
-      background: var(--surface2);
-      border: 1px solid var(--hairline);
-      color: var(--ink2);
-      padding: 6px 12px;
-      border-radius: 999px;
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .tabs-inline button.active { background: #f3f6fb; color: #07090d; border-color: #f3f6fb; }
-    @media (max-width: 920px) {
-      .shell { grid-template-columns: 1fr; }
-      aside { position: static; height: auto; }
-      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    @media (max-width: 720px) {
+      .endpoint-strip, .form-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -409,289 +255,127 @@
 
   <div id="authOverlay" class="auth-overlay">
     <div class="auth-card">
-      <div style="font-size:18px;font-weight:700;">连接 PC Agent Gateway</div>
-      <div style="font-size:12.5px;color:var(--ink2);">输入本机 Pairing Bearer Token 以解锁网页控制台（本地默认 <span class="mono">herdr_lan_token_k7</span>）。</div>
-      <input id="authTokenInput" type="password" placeholder="Pairing Bearer Token" />
-      <button class="btn primary" onclick="saveAuthToken()">连接控制台</button>
+      <div style="font-size:17px;font-weight:700;">解锁网关配置面板</div>
+      <div style="font-size:12.5px;color:var(--ink2);">请输入 Pairing Bearer Token（默认 <span class="mono">herdr_lan_token_k7</span>）。</div>
+      <input id="authTokenInput" type="password" placeholder="Pairing Bearer Token" onkeydown="if(event.key==='Enter') saveAuthToken()" />
+      <button class="btn primary" onclick="saveAuthToken()">验证并进入</button>
     </div>
   </div>
 
-  <div class="shell">
-    <aside>
-      <div class="brand">
-        <div class="brand-title"><span id="statusDot" class="dot"></span>Grok Gateway</div>
-        <span id="versionTag" class="badge">v2.2</span>
+  <div class="container">
+    <header class="header">
+      <div class="title-wrap">
+        <div class="title-row">
+          <span id="statusDot" class="dot"></span>
+          <h1>Grok Bot PC 网关</h1>
+          <span id="versionTag" class="pill info">v2.2</span>
+        </div>
+        <div class="sub" id="hostSub">正在连接本地后台服务...</div>
       </div>
-      <nav class="nav">
-        <button class="active" data-sec="overview" onclick="switchSec('overview')">概览与手机配对</button>
-        <button data-sec="chat" onclick="switchSec('chat')">智能体控制台</button>
-        <button data-sec="runs" onclick="switchSec('runs')">任务与审批 <span id="pendingBadge" class="badge">0</span></button>
-        <button data-sec="pulse" onclick="switchSec('pulse')">实时热脉</button>
-        <button data-sec="settings" onclick="switchSec('settings')">配置与日志</button>
-      </nav>
-      <div class="side-meta">
-        <div><strong id="sideHost">检测中...</strong></div>
-        <div id="sideOs" style="color:var(--ink3);font-size:11px;">—</div>
-        <div class="mono" style="color:var(--cyan);font-size:11.5px;" id="sideLan">—</div>
-        <button class="btn cyan" style="margin-top:4px;width:100%;" onclick="triggerAdbReverse()">一键绑定 USB (adb)</button>
+      <div class="actions">
+        <button class="btn cyan" onclick="triggerAdbReverse()">一键绑定 USB (adb)</button>
+        <button class="btn" onclick="refreshAll()">刷新状态</button>
       </div>
-    </aside>
+    </header>
 
-    <main>
-      <!-- 1. Overview -->
-      <section id="sec-overview" class="section active">
-        <div class="topbar">
+    <!-- 1. Gateway Config -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">
+          <span>网关配置</span>
+          <span class="pill ok">热更新生效</span>
+        </div>
+        <span class="hint mono" id="cfgPathLabel">~/.grok-bot-gateway/config.json</span>
+      </div>
+
+      <div class="endpoint-strip">
+        <div class="endpoint-box">
           <div>
-            <h1>PC 智能体网关控制台</h1>
-            <div class="sub">统一桥接本机 omp · Claude Code · Codex CLI · pi，供 Android 手机与网页直控</div>
+            <div class="endpoint-label">Wi-Fi 局域网地址（供手机连接）</div>
+            <div class="endpoint-url" id="lanUrl">—</div>
           </div>
-          <div class="actions">
-            <button class="btn" onclick="refreshAll(true)">刷新状态</button>
-            <button class="btn cyan" onclick="createTestApproval()">发送测试审批</button>
-            <button class="btn primary" onclick="switchSec('chat')">打开对话沙盒</button>
-          </div>
+          <button class="btn" onclick="copyEl('lanUrl')">复制</button>
         </div>
-
-        <div class="grid grid-4" style="margin-bottom:16px;">
-          <div class="card">
-            <div class="card-title">在线智能体</div>
-            <div class="stat-val" id="statAgents">-</div>
-            <div class="stat-sub">omp / Claude / Codex / pi</div>
-          </div>
-          <div class="card">
-            <div class="card-title">已挂载工作区</div>
-            <div class="stat-val" id="statWorkspaces">-</div>
-            <div class="stat-sub" id="statCodeRoot">CODE_ROOT</div>
-          </div>
-          <div class="card">
-            <div class="card-title">待审批拦截</div>
-            <div class="stat-val" id="statPending" style="color:var(--ember);">0</div>
-            <div class="stat-sub">手机锁屏 / 网页均可放行</div>
-          </div>
-          <div class="card">
-            <div class="card-title">累计执行任务</div>
-            <div class="stat-val" id="statRuns">0</div>
-            <div class="stat-sub" id="statUptime">后台服务运行中</div>
-          </div>
-        </div>
-
-        <div class="grid grid-2" style="margin-bottom:16px;">
-          <div class="card">
-            <div class="card-title">
-              <span>Android 手机接入配置</span>
-              <span class="pill ok">LAN + USB 双通</span>
-            </div>
-            <div class="kv-row">
-              <span class="kv-label">Wi-Fi 局域网地址</span>
-              <span class="kv-val"><span id="pairLanUrl">—</span><button class="btn" style="padding:4px 8px;" onclick="copyEl('pairLanUrl')">复制</button></span>
-            </div>
-            <div class="kv-row">
-              <span class="kv-label">USB 隧道地址 (adb reverse)</span>
-              <span class="kv-val"><span id="pairUsbUrl">—</span><button class="btn" style="padding:4px 8px;" onclick="copyEl('pairUsbUrl')">复制</button></span>
-            </div>
-            <div class="kv-row">
-              <span class="kv-label">Pairing Bearer Token</span>
-              <span class="kv-val"><span id="pairToken">••••••••</span><button class="btn" style="padding:4px 8px;" onclick="toggleTokenMask()">显示</button><button class="btn" style="padding:4px 8px;" onclick="copyToken()">复制</button></span>
-            </div>
-            <div class="kv-row">
-              <span class="kv-label">语音转写引擎 (STT)</span>
-              <span class="kv-val"><span id="pairStt" class="pill info">检测中</span></span>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-title">
-              <span>已发现 PC 智能体</span>
-              <span class="pill info">实时探测</span>
-            </div>
-            <div id="agentsList" class="list-stack"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">
-            <span>本地代码工作区</span>
-            <span class="mono" style="font-size:11.5px;color:var(--ink3);" id="wsHint">点击可设为对话默认目录</span>
-          </div>
-          <div id="workspacesGrid" class="grid grid-3"></div>
-        </div>
-      </section>
-
-      <!-- 2. Interactive Live Chat -->
-      <section id="sec-chat" class="section">
-        <div class="topbar">
+        <div class="endpoint-box">
           <div>
-            <h1>PC 智能体实时对话沙盒</h1>
-            <div class="sub">直接通过 SSE 调用本机真实 CLI；支持 /run &lt;命令&gt; 或 /approve-test 触发高危审批</div>
+            <div class="endpoint-label">USB 隧道地址（adb reverse）</div>
+            <div class="endpoint-url" id="usbUrl">—</div>
           </div>
-          <div class="actions">
-            <button class="btn" onclick="clearChat()">清空会话</button>
+          <button class="btn" onclick="copyEl('usbUrl')">复制</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field full">
+          <label for="cfgToken">Pairing Bearer Token（手机端连接凭证）</label>
+          <div class="input-row">
+            <input id="cfgToken" type="password" placeholder="herdr_lan_token_k7" />
+            <button class="btn" id="togglePwdBtn" onclick="toggleTokenVisible()">显示</button>
+            <button class="btn" onclick="copyText(document.getElementById('cfgToken').value)">复制</button>
+            <button class="btn" onclick="genRandomToken()">随机生成</button>
           </div>
         </div>
 
-        <div class="chat-box">
-          <div class="chat-toolbar">
-            <select id="chatAgent"></select>
-            <select id="chatWorkspace"></select>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2);cursor:pointer;">
-              <input id="chatThinking" type="checkbox" checked /> 显示思考过程
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2);cursor:pointer;">
-              <input id="chatAskApproval" type="checkbox" checked /> 高危命令拦截审批
-            </label>
-            <button class="btn" style="margin-left:auto;" onclick="quickSend('/approve-test')">演练高危审批</button>
-          </div>
-
-          <div id="chatMessages" class="chat-messages">
-            <div class="msg ai">
-              <div class="msg-meta"><span class="pill info">READY</span><span>Grok Bot PC Gateway</span></div>
-              选择上方 PC 智能体与工作区，直接发指令即可实时流式输出。输入 <span class="mono">/run git status -sb</span> 可测试高危命令审批闭环。
-            </div>
-          </div>
-
-          <div class="chat-composer">
-            <textarea id="chatInput" placeholder="发指令给本机智能体（Enter 发送，Shift+Enter 换行）..." onkeydown="handleChatKey(event)"></textarea>
-            <button id="sendBtn" class="btn primary" onclick="sendChat()">发送</button>
-            <button id="stopBtn" class="btn danger" style="display:none;" onclick="stopChat()">中断 SIGINT</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. Runs & Approvals -->
-      <section id="sec-runs" class="section">
-        <div class="topbar">
-          <div>
-            <h1>PC 后台任务与高危审批中心</h1>
-            <div class="sub">与 Android 手机端实时双向同步，任一端批准或拒绝立即生效</div>
-          </div>
-          <div class="actions">
-            <button class="btn cyan" onclick="createTestApproval()">发起一条测试审批</button>
-            <button class="btn" onclick="syncRuns()">立即同步</button>
-          </div>
+        <div class="field">
+          <label for="cfgCodeRoot">工作区扫描根目录（CODE_ROOT）</label>
+          <input id="cfgCodeRoot" type="text" placeholder="/Users/k7/code" />
         </div>
 
-        <div class="grid grid-2">
-          <div class="card">
-            <div class="card-title"><span>高危工具审批队列</span><span id="aprCountLabel" class="mono">0</span></div>
-            <div id="approvalsList" class="list-stack"></div>
-          </div>
-          <div class="card">
-            <div class="card-title"><span>PC 后台运行与审计记录</span><span id="runsCountLabel" class="mono">0</span></div>
-            <div id="runsList" class="list-stack"></div>
-          </div>
+        <div class="field">
+          <label for="cfgPort">服务监听端口（修改后需重启服务）</label>
+          <input id="cfgPort" type="number" min="1024" max="65535" placeholder="8787" />
         </div>
-      </section>
+      </div>
 
-      <!-- 4. Live Pulse -->
-      <section id="sec-pulse" class="section">
-        <div class="topbar">
-          <div>
-            <h1>实时热脉 · 多源科技与财经流</h1>
-            <div class="sub">HuggingFace · GitHub · HN · 金十 7×24 · 东方财富 · Binance · V2EX</div>
-          </div>
-          <div class="actions">
-            <button class="btn primary" onclick="loadPulse(true)">立即刷新全部信源</button>
-          </div>
-        </div>
-        <div class="tabs-inline" id="pulseTabs">
-          <button class="active" onclick="setPulseCat('全部', this)">全部</button>
-          <button onclick="setPulseCat('AI & 科技', this)">AI & 科技</button>
-          <button onclick="setPulseCat('金融市场', this)">金融市场</button>
-          <button onclick="setPulseCat('热议争议', this)">热议争议</button>
-        </div>
-        <div id="pulseGrid" class="grid grid-2"></div>
-      </section>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;flex-wrap:wrap;">
+        <span class="hint">终端管理命令：<span class="mono">grok-gateway status | restart | logs | uninstall</span></span>
+        <button class="btn primary" onclick="saveConfig()">保存配置</button>
+      </div>
+    </section>
 
-      <!-- 5. Config & Logs -->
-      <section id="sec-settings" class="section">
-        <div class="topbar">
-          <div>
-            <h1>网关配置与实时日志</h1>
-            <div class="sub">持久化配置文件位于 <span class="mono" id="cfgPathLabel">~/.grok-bot-gateway/config.json</span></div>
-          </div>
-          <div class="actions">
-            <button class="btn" onclick="loadLogs()">刷新日志</button>
-          </div>
+    <!-- 2. Live Logs -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">
+          <span>实时日志</span>
+          <span id="logCountPill" class="pill info">0 行</span>
         </div>
-
-        <div class="grid grid-2" style="margin-bottom:16px;">
-          <div class="card">
-            <div class="card-title"><span>运行参数设置</span><span class="pill ok">热更新生效</span></div>
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <div>
-                <div class="kv-label" style="margin-bottom:5px;">Pairing Bearer Token（手机端连接凭证）</div>
-                <div style="display:flex;gap:8px;">
-                  <input id="cfgToken" style="flex:1;" class="mono" />
-                  <button class="btn" onclick="genRandomToken()">随机生成</button>
-                </div>
-              </div>
-              <div>
-                <div class="kv-label" style="margin-bottom:5px;">工作区扫描根目录（CODE_ROOT）</div>
-                <input id="cfgCodeRoot" style="width:100%;" class="mono" />
-              </div>
-              <div>
-                <div class="kv-label" style="margin-bottom:5px;">服务监听端口（重启服务后生效）</div>
-                <input id="cfgPort" type="number" style="width:160px;" class="mono" />
-              </div>
-              <div style="display:flex;gap:8px;margin-top:4px;">
-                <button class="btn primary" onclick="saveConfig()">保存配置</button>
-                <button class="btn cyan" onclick="triggerAdbReverse()">执行 adb reverse</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-title"><span>后台服务常用命令</span><span class="pill info">launchd / systemd</span></div>
-            <div class="code-box" style="margin-top:0;">
-              <div class="code-head"><span>Terminal</span><button class="btn" style="padding:3px 8px;" onclick="copyText('grok-gateway status')">复制</button></div>
-              <pre class="code-body">grok-gateway status     # 查看后台服务状态与配对信息
-grok-gateway restart    # 重启后台守护服务
-grok-gateway logs       # 实时跟踪服务日志
-grok-gateway adb        # 为 USB 手机开启 adb reverse
-grok-gateway web        # 浏览器打开控制台
-grok-gateway uninstall  # 彻底卸载后台服务</pre>
-            </div>
-          </div>
+        <div class="actions">
+          <label class="toggle-label">
+            <input id="autoRefreshLogs" type="checkbox" checked /> 每 2 秒自动刷新
+          </label>
+          <button class="btn" onclick="copyLogs()">复制日志</button>
+          <button class="btn" onclick="loadLogs()">立即刷新</button>
         </div>
-
-        <div class="card">
-          <div class="card-title"><span>网关运行日志（最近 120 条）</span><button class="btn" style="padding:4px 10px;" onclick="loadLogs()">刷新</button></div>
-          <div id="logsView" class="log-box">加载中...</div>
-        </div>
-      </section>
-    </main>
+      </div>
+      <div id="logsView" class="log-box">正在加载日志...</div>
+    </section>
   </div>
 
   <script>
     let authToken = localStorage.getItem("grok_gateway_token") || "herdr_lan_token_k7";
-    let showPlainToken = false;
-    let healthData = null;
-    let pulseStories = [];
-    let activePulseCat = "全部";
-    let activeAbort = null;
-    let activeRunId = null;
+    let lastLogsText = "";
 
     function toast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
       el.classList.add("show");
       clearTimeout(window.__t);
-      window.__t = setTimeout(() => el.classList.remove("show"), 2300);
-    }
-
-    function headers(extra = {}) {
-      return { Authorization: "Bearer " + authToken, ...extra };
+      window.__t = setTimeout(() => el.classList.remove("show"), 2200);
     }
 
     async function api(method, path, body) {
       const res = await fetch(path, {
         method,
-        headers: headers(body ? { "Content-Type": "application/json" } : {}),
+        headers: {
+          Authorization: "Bearer " + authToken,
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
         body: body ? JSON.stringify(body) : undefined,
       });
       if (res.status === 401) {
         document.getElementById("authOverlay").classList.add("show");
-        throw new Error("Token 校验失败，请重新输入 Pairing Token");
+        throw new Error("Token 校验失败，请重新输入");
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
@@ -704,352 +388,24 @@ grok-gateway uninstall  # 彻底卸载后台服务</pre>
       authToken = val;
       localStorage.setItem("grok_gateway_token", val);
       document.getElementById("authOverlay").classList.remove("show");
-      refreshAll(true);
+      refreshAll();
     }
 
-    function switchSec(name) {
-      document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
-      document.getElementById("sec-" + name).classList.add("active");
-      document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("active", b.dataset.sec === name));
-      if (name === "pulse" && pulseStories.length === 0) loadPulse(false);
-      if (name === "runs") syncRuns();
-      if (name === "settings") { loadConfig(); loadLogs(); }
-    }
-
-    function esc(s) {
-      return String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
-    }
-
-    async function refreshHealth(force = false) {
+    async function loadHealth() {
       try {
-        const h = await api("GET", "/v1/health" + (force ? "?refresh=1" : ""));
-        healthData = h;
+        const h = await api("GET", "/v1/health");
         document.getElementById("statusDot").classList.remove("offline");
         document.getElementById("versionTag").textContent = "v" + (h.gatewayVersion || "2.2");
-        document.getElementById("sideHost").textContent = h.hostname;
-        document.getElementById("sideOs").textContent = h.os;
+        const onlineCount = (h.agents || []).filter(a => a.online).length;
+        document.getElementById("hostSub").textContent =
+          `${h.hostname} · ${h.os} · ${onlineCount} 个 Agent 在线 · ${(h.workspaces || []).length} 个工作区`;
         const port = h.port || location.port || 8787;
-        const lanUrl = `http://${h.lanIp}:${port}`;
-        const usbUrl = `http://127.0.0.1:${port}`;
-        document.getElementById("sideLan").textContent = lanUrl;
-        document.getElementById("pairLanUrl").textContent = lanUrl;
-        document.getElementById("pairUsbUrl").textContent = usbUrl;
-        document.getElementById("pairToken").textContent = showPlainToken ? authToken : "••••••••••••";
-        document.getElementById("pairStt").textContent = h.sttEngine || "Apple Speech (Meso)";
-        document.getElementById("statCodeRoot").textContent = h.codeRoot || "~/code";
-
-        const onlineAgents = (h.agents || []).filter(a => a.online);
-        document.getElementById("statAgents").textContent = `${onlineAgents.length}/${(h.agents || []).length}`;
-        document.getElementById("statWorkspaces").textContent = (h.workspaces || []).length;
-
-        document.getElementById("agentsList").innerHTML = (h.agents || []).map(a => `
-          <div class="kv-row">
-            <div>
-              <div style="font-weight:600;">${esc(a.displayName)} <span class="mono" style="color:var(--ink3);font-size:11.5px;">${esc(a.cliVersion)}</span></div>
-              <div style="font-size:11.5px;color:var(--ink3);">${esc(a.model)} · ${esc(a.runtime)}</div>
-            </div>
-            <span class="pill ${a.online ? "ok" : "err"}">${a.online ? "ONLINE" : "OFFLINE"}</span>
-          </div>
-        `).join("");
-
-        document.getElementById("workspacesGrid").innerHTML = (h.workspaces || []).map(w => `
-          <div class="run-card" style="cursor:pointer;" onclick="selectWorkspaceForChat('${esc(w.id)}')">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong>${esc(w.name)}</strong>
-              <span class="pill info">${esc(w.gitBranch)}</span>
-            </div>
-            <div class="mono" style="font-size:11px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(w.path)}</div>
-            <div class="mono" style="font-size:11px;color:var(--cyan);">${esc(w.paneRef)}</div>
-          </div>
-        `).join("");
-
-        const agentSel = document.getElementById("chatAgent");
-        const prevA = agentSel.value;
-        agentSel.innerHTML = (h.agents || []).map(a =>
-          `<option value="${esc(a.id)}" ${!a.online ? "disabled" : ""}>${esc(a.displayName)} (${esc(a.cliVersion)})</option>`
-        ).join("");
-        if (prevA) agentSel.value = prevA;
-
-        const wsSel = document.getElementById("chatWorkspace");
-        const prevW = wsSel.value;
-        wsSel.innerHTML = (h.workspaces || []).map(w =>
-          `<option value="${esc(w.id)}">${esc(w.name)} (${esc(w.gitBranch)})</option>`
-        ).join("");
-        if (prevW) wsSel.value = prevW;
+        document.getElementById("lanUrl").textContent = `http://${h.lanIp}:${port}`;
+        document.getElementById("usbUrl").textContent = `http://127.0.0.1:${port}`;
       } catch (e) {
         document.getElementById("statusDot").classList.add("offline");
-        toast(e.message);
+        document.getElementById("hostSub").textContent = "无法连接网关：" + e.message;
       }
-    }
-
-    function selectWorkspaceForChat(wsId) {
-      document.getElementById("chatWorkspace").value = wsId;
-      switchSec("chat");
-      toast("已切换默认工作区");
-    }
-
-    async function syncRuns() {
-      try {
-        const data = await api("GET", "/v1/runs");
-        const runs = data.runs || [];
-        const approvals = data.approvals || [];
-        const pending = approvals.filter(a => a.status === "PENDING");
-
-        document.getElementById("statPending").textContent = pending.length;
-        document.getElementById("statRuns").textContent = runs.length;
-        const badge = document.getElementById("pendingBadge");
-        badge.textContent = pending.length;
-        badge.className = pending.length > 0 ? "badge warn" : "badge";
-        document.getElementById("aprCountLabel").textContent = `${pending.length} 待处理 / ${approvals.length} 总计`;
-        document.getElementById("runsCountLabel").textContent = `${runs.length} 条`;
-
-        document.getElementById("approvalsList").innerHTML = approvals.length === 0
-          ? `<div style="color:var(--ink3);font-size:13px;">暂无审批记录，可点击右上角「发起一条测试审批」体验闭环。</div>`
-          : approvals.slice(0, 15).map(a => `
-            <div class="run-card ${a.status === "PENDING" ? "pending" : ""}">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>${esc(a.title)}</strong>
-                <span class="pill ${a.status === "PENDING" ? "warn" : a.status === "APPROVED" ? "ok" : "err"}">${esc(a.status)}</span>
-              </div>
-              <div class="mono" style="font-size:11.5px;color:var(--emerald);background:#05070b;padding:7px 10px;border-radius:8px;">$ ${esc(a.commandPreview)}</div>
-              <div class="mono" style="font-size:11px;color:var(--ink3);">${esc(a.agentName)} · ${esc(a.workspacePath)}</div>
-              ${a.status === "PENDING" ? `
-                <div style="display:flex;gap:8px;margin-top:4px;">
-                  <button class="btn success" onclick="decideApproval('${esc(a.id)}', 'approve')">✓ 批准执行</button>
-                  <button class="btn danger" onclick="decideApproval('${esc(a.id)}', 'deny')">✕ 拒绝拦截</button>
-                </div>
-              ` : ""}
-            </div>
-          `).join("");
-
-        document.getElementById("runsList").innerHTML = runs.length === 0
-          ? `<div style="color:var(--ink3);font-size:13px;">暂无任务记录。</div>`
-          : runs.slice(0, 15).map(r => `
-            <div class="run-card">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>${esc(r.title)}</strong>
-                <span class="pill ${r.status === "completed" ? "ok" : r.status === "running" ? "info" : r.status === "waiting_approval" ? "warn" : "err"}">${esc(r.status)}</span>
-              </div>
-              <div class="mono" style="font-size:11px;color:var(--ink3);">${esc(r.agentName)} · ${esc(r.workspaceName)} · 耗时 ${esc(r.elapsedLabel)}</div>
-              <div class="mono" style="font-size:11.5px;color:var(--ink2);background:#05070b;padding:7px 10px;border-radius:8px;">${esc(r.logTail)}</div>
-              ${r.status === "running" ? `<div><button class="btn danger" style="padding:5px 10px;" onclick="cancelRun('${esc(r.id)}')">终止任务 (SIGINT)</button></div>` : ""}
-            </div>
-          `).join("");
-      } catch (e) {
-        // silent on background poll
-      }
-    }
-
-    async function decideApproval(id, decision) {
-      try {
-        await api("POST", `/v1/approvals/${encodeURIComponent(id)}/decision`, {
-          decision, scope: "once", biometricVerified: false, deviceId: "WebConsole", decidedAtEpochMs: Date.now()
-        });
-        toast(decision === "approve" ? "已批准执行" : "已拒绝拦截");
-        setTimeout(syncRuns, 400);
-      } catch (e) { toast(e.message); }
-    }
-
-    async function cancelRun(runId) {
-      try {
-        await api("POST", `/v1/runs/${encodeURIComponent(runId)}/cancel`, {});
-        toast("已发送 SIGINT 终止信号");
-        setTimeout(syncRuns, 300);
-      } catch (e) { toast(e.message); }
-    }
-
-    async function createTestApproval() {
-      try {
-        const agentId = document.getElementById("chatAgent").value || "omp-main";
-        const workspaceId = document.getElementById("chatWorkspace").value || "ws-1";
-        await api("POST", "/v1/approvals/test", { agentId, workspaceId });
-        toast("已生成测试审批（手机端同步收到通知）");
-        await syncRuns();
-        switchSec("runs");
-      } catch (e) { toast(e.message); }
-    }
-
-    function handleChatKey(e) {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        sendChat();
-      }
-    }
-
-    function quickSend(text) {
-      document.getElementById("chatInput").value = text;
-      sendChat();
-    }
-
-    function clearChat() {
-      document.getElementById("chatMessages").innerHTML = "";
-    }
-
-    async function sendChat() {
-      const input = document.getElementById("chatInput");
-      const prompt = input.value.trim();
-      if (!prompt || activeAbort) return;
-
-      const agentId = document.getElementById("chatAgent").value || "omp-main";
-      const workspaceId = document.getElementById("chatWorkspace").value || "ws-1";
-      const thinkingEnabled = document.getElementById("chatThinking").checked;
-      const approvalPolicy = document.getElementById("chatAskApproval").checked ? "ask_write_and_shell" : "auto";
-
-      input.value = "";
-      const box = document.getElementById("chatMessages");
-
-      const uEl = document.createElement("div");
-      uEl.className = "msg user";
-      uEl.textContent = prompt;
-      box.appendChild(uEl);
-
-      const aEl = document.createElement("div");
-      aEl.className = "msg ai";
-      const metaEl = document.createElement("div");
-      metaEl.className = "msg-meta";
-      metaEl.innerHTML = `<span class="pill info">${esc(agentId)}</span><span>正在流式执行...</span>`;
-      const traceEl = document.createElement("div");
-      traceEl.className = "trace-box";
-      traceEl.style.display = "none";
-      const aprEl = document.createElement("div");
-      const bodyEl = document.createElement("div");
-      const codeEl = document.createElement("div");
-      aEl.append(metaEl, traceEl, aprEl, bodyEl, codeEl);
-      box.appendChild(aEl);
-      box.scrollTop = box.scrollHeight;
-
-      activeAbort = new AbortController();
-      activeRunId = null;
-      document.getElementById("sendBtn").style.display = "none";
-      document.getElementById("stopBtn").style.display = "inline-block";
-
-      try {
-        const res = await fetch("/v1/sessions/web-console/messages:stream", {
-          method: "POST",
-          headers: headers({ "Content-Type": "application/json", Accept: "text/event-stream" }),
-          body: JSON.stringify({
-            agentId, computerId: "mac-local", workspaceId, paneRef: "web:console", prompt,
-            options: { thinkingEnabled, approvalPolicy }
-          }),
-          signal: activeAbort.signal,
-        });
-        if (res.status === 401) {
-          document.getElementById("authOverlay").classList.add("show");
-          throw new Error("未授权，请重新输入 Token");
-        }
-        const reader = res.body.getReader();
-        const dec = new TextDecoder();
-        let buf = "";
-        let traces = [];
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buf += dec.decode(value, { stream: true });
-          const parts = buf.split("\n\n");
-          buf = parts.pop() || "";
-          for (const part of parts) {
-            const line = part.trim();
-            if (!line.startsWith("data: ")) continue;
-            const frame = JSON.parse(line.slice(6));
-            if (frame.type === "run_started") {
-              activeRunId = frame.runId;
-            } else if (frame.type === "thinking_delta" && frame.step) {
-              traces.push("✦ " + frame.step);
-              traceEl.style.display = "block";
-              traceEl.textContent = traces.join("\n");
-            } else if (frame.type === "tool_call" && frame.toolCall) {
-              traces.push(`• ${frame.toolCall.toolName}: ${frame.toolCall.summary} (${frame.toolCall.status})`);
-              traceEl.style.display = "block";
-              traceEl.textContent = traces.join("\n");
-            } else if (frame.type === "approval_required" && frame.approval) {
-              const ap = frame.approval;
-              aprEl.innerHTML = `
-                <div class="run-card pending" style="margin:8px 0;">
-                  <div style="color:var(--ember);font-weight:700;">⏸ 高危命令拦截 · 等待批准</div>
-                  <div class="mono" style="font-size:12px;color:var(--emerald);">$ ${esc(ap.commandPreview)}</div>
-                  <div style="display:flex;gap:8px;">
-                    <button class="btn success" onclick="decideApproval('${esc(ap.id)}','approve')">✓ 批准执行</button>
-                    <button class="btn danger" onclick="decideApproval('${esc(ap.id)}','deny')">✕ 拒绝拦截</button>
-                  </div>
-                </div>
-              `;
-              syncRuns();
-            } else if (frame.type === "content_delta" && frame.delta) {
-              bodyEl.textContent += frame.delta;
-            } else if (frame.type === "code_artifact" && frame.artifact) {
-              const art = frame.artifact;
-              codeEl.innerHTML = `
-                <div class="code-box">
-                  <div class="code-head">
-                    <span>${esc(art.filename)} · ${esc(art.language)}</span>
-                    <button class="btn" style="padding:2px 8px;" onclick='copyText(${JSON.stringify(art.code)})'>复制代码</button>
-                  </div>
-                  <pre class="code-body">${esc(art.code)}</pre>
-                </div>
-              `;
-            } else if (frame.type === "run_completed") {
-              metaEl.innerHTML = `<span class="pill ok">${esc(agentId)}</span><span>完成 · ${frame.elapsedSec || 0}s</span>`;
-            } else if (frame.type === "error") {
-              bodyEl.textContent += `\n[异常] ${frame.message || "未知错误"}`;
-              metaEl.innerHTML = `<span class="pill err">${esc(agentId)}</span><span>已中断</span>`;
-            }
-            box.scrollTop = box.scrollHeight;
-          }
-        }
-      } catch (e) {
-        if (e.name !== "AbortError") bodyEl.textContent += `\n[错误] ${e.message}`;
-      } finally {
-        activeAbort = null;
-        activeRunId = null;
-        document.getElementById("sendBtn").style.display = "inline-block";
-        document.getElementById("stopBtn").style.display = "none";
-        syncRuns();
-      }
-    }
-
-    async function stopChat() {
-      if (activeRunId) {
-        await cancelRun(activeRunId);
-      }
-      if (activeAbort) activeAbort.abort();
-    }
-
-    async function loadPulse(force = false) {
-      try {
-        const data = await api("GET", "/v1/pulse" + (force ? "?refresh=1" : ""));
-        pulseStories = data.stories || [];
-        renderPulse();
-        if (force) toast(`已刷新 ${pulseStories.length} 条实时热脉`);
-      } catch (e) { toast(e.message); }
-    }
-
-    function setPulseCat(cat, btn) {
-      activePulseCat = cat;
-      document.querySelectorAll("#pulseTabs button").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      renderPulse();
-    }
-
-    function renderPulse() {
-      const list = activePulseCat === "全部" ? pulseStories : pulseStories.filter(s => s.category === activePulseCat);
-      document.getElementById("pulseGrid").innerHTML = list.map(s => `
-        <div class="card" style="display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="pill info">${esc(s.category)} · ${esc(s.heat)}</span>
-            <span class="pill ok">${esc(s.credibility)}</span>
-          </div>
-          <div style="font-weight:700;font-size:15px;">${esc(s.title)}</div>
-          <div style="font-size:12.5px;color:var(--ink2);">${(s.bullets || []).map(b => "• " + esc(b)).join("<br/>")}</div>
-          <div style="margin-top:auto;padding-top:6px;">
-            <button class="btn primary" onclick='deepDivePulse(${JSON.stringify(s.prompt)})'>交由 PC 智能体深挖</button>
-          </div>
-        </div>
-      `).join("");
-    }
-
-    function deepDivePulse(prompt) {
-      switchSec("chat");
-      quickSend(prompt);
     }
 
     async function loadConfig() {
@@ -1059,7 +415,9 @@ grok-gateway uninstall  # 彻底卸载后台服务</pre>
         document.getElementById("cfgCodeRoot").value = cfg.codeRoot || "";
         document.getElementById("cfgPort").value = cfg.port || 8787;
         document.getElementById("cfgPathLabel").textContent = cfg.configPath || "~/.grok-bot-gateway/config.json";
-      } catch (e) { toast(e.message); }
+      } catch (e) {
+        toast(e.message);
+      }
     }
 
     async function saveConfig() {
@@ -1073,47 +431,83 @@ grok-gateway uninstall  # 彻底卸载后台服务</pre>
           localStorage.setItem("grok_gateway_token", token);
         }
         toast(res.message || "配置已保存");
-        refreshAll(true);
-      } catch (e) { toast(e.message); }
+        await loadHealth();
+        await loadLogs();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    async function loadLogs() {
+      try {
+        const res = await api("GET", "/v1/logs");
+        const lines = res.lines || [];
+        document.getElementById("logCountPill").textContent = `${lines.length} 行`;
+        const nextText = lines.join("\n") || "暂无运行日志";
+        if (nextText !== lastLogsText) {
+          lastLogsText = nextText;
+          const view = document.getElementById("logsView");
+          const nearBottom = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
+          view.textContent = nextText;
+          if (nearBottom || view.scrollTop === 0) {
+            view.scrollTop = view.scrollHeight;
+          }
+        }
+      } catch {
+        // silent on background poll
+      }
+    }
+
+    async function triggerAdbReverse() {
+      try {
+        const res = await api("POST", "/v1/system/adb-reverse", {});
+        toast(res.message || "已完成 adb reverse");
+        await loadLogs();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    function toggleTokenVisible() {
+      const input = document.getElementById("cfgToken");
+      const btn = document.getElementById("togglePwdBtn");
+      const isPwd = input.type === "password";
+      input.type = isPwd ? "text" : "password";
+      btn.textContent = isPwd ? "隐藏" : "显示";
     }
 
     function genRandomToken() {
       const arr = new Uint8Array(12);
       crypto.getRandomValues(arr);
       const hex = Array.from(arr, b => b.toString(16).padStart(2, "0")).join("");
-      document.getElementById("cfgToken").value = "grok_" + hex;
+      const input = document.getElementById("cfgToken");
+      input.value = "grok_" + hex;
+      input.type = "text";
+      document.getElementById("togglePwdBtn").textContent = "隐藏";
     }
 
-    async function loadLogs() {
-      try {
-        const res = await api("GET", "/v1/logs");
-        document.getElementById("logsView").textContent = (res.lines || []).join("\n") || "暂无日志";
-      } catch (e) { toast(e.message); }
+    function copyEl(id) {
+      copyText(document.getElementById(id).textContent);
     }
 
-    async function triggerAdbReverse() {
-      try {
-        const res = await api("POST", "/v1/system/adb-reverse", {});
-        toast(res.message || "adb reverse 完成");
-      } catch (e) { toast(e.message); }
+    function copyLogs() {
+      copyText(document.getElementById("logsView").textContent);
     }
 
-    function toggleTokenMask() {
-      showPlainToken = !showPlainToken;
-      document.getElementById("pairToken").textContent = showPlainToken ? authToken : "••••••••••••";
-    }
-    function copyToken() { copyText(authToken); }
-    function copyEl(id) { copyText(document.getElementById(id).textContent); }
     function copyText(txt) {
       navigator.clipboard?.writeText(txt).then(() => toast("已复制到剪贴板")).catch(() => toast("复制失败"));
     }
 
-    async function refreshAll(force = false) {
-      await Promise.all([refreshHealth(force), syncRuns()]);
+    async function refreshAll() {
+      await Promise.all([loadHealth(), loadConfig(), loadLogs()]);
     }
 
-    refreshAll(true);
-    setInterval(syncRuns, 3500);
+    refreshAll();
+    setInterval(() => {
+      if (document.getElementById("autoRefreshLogs").checked) {
+        loadLogs();
+      }
+    }, 2000);
   </script>
 </body>
 </html>
