@@ -1,0 +1,26 @@
+# macOS / OS
+.DS_Store
+*.swp
+*.tmp
+
+# Android / Gradle build outputs
+grok-bot-android/.gradle/
+grok-bot-android/build/
+grok-bot-android/app/build/
+grok-bot-android/.idea/
+grok-bot-android/local.properties
+grok-bot-android/*.iml
+grok-bot-android/app/*.iml
+grok-bot-android/qa-archive/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# PC Gateway runtime state & logs
+pc-gateway/gateway-state.json
+pc-gateway/*.log
+*.log
+
+# Private / local indicators policy
+local-indicators/
