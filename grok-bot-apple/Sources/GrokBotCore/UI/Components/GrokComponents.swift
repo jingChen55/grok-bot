@@ -128,47 +128,121 @@ public struct ThinkingAccordionView: View {
 public struct ToolCallsTrayView: View {
     @Environment(\.grokPalette) private var p
     let traces: [ToolCallTrace]
+    @StateObject private var expanded = LocalValue(false)
+
+    private var hasRunning: Bool {
+        traces.contains { $0.status == "running" }
+    }
+
+    private var hasError: Bool {
+        traces.contains { $0.status == "denied" || $0.status == "blocked" }
+    }
+
+    private var totalDurationLabel: String {
+        let totalMs = traces.reduce(0) { $0 + max(0, $1.durationMs) }
+        if totalMs >= 1000 {
+            return String(format: "%.1fs", Double(totalMs) / 1000.0)
+        }
+        return totalMs > 0 ? "\(totalMs)ms" : ""
+    }
+
+    private var compactSummary: String {
+        if let active = traces.last(where: { $0.status == "running" }) {
+            return "执行中 · \(active.toolName)（共 \(traces.count) 步）"
+        }
+        // Group top 2 tool names by count (e.g. "omp:bash × 19 · omp:read × 6")
+        var counts: [String: Int] = [:]
+        var order: [String] = []
+        for t in traces {
+            if counts[t.toolName] == nil { order.append(t.toolName) }
+            counts[t.toolName, default: 0] += 1
+        }
+        let parts = order.prefix(2).map { name -> String in
+            let c = counts[name] ?? 1
+            return c > 1 ? "\(name) ×\(c)" : name
+        }
+        let tail = parts.isEmpty ? "" : " · " + parts.joined(separator: " / ")
+        return "已调用 \(traces.count) 次工具\(tail)"
+    }
 
     public var body: some View {
         if !traces.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(traces.enumerated()), id: \.element.id) { idx, trace in
-                    if idx > 0 {
-                        Rectangle()
-                            .fill(p.hairline)
-                            .frame(height: 0.75)
-                            .padding(.leading, 36)
+            let dotColor: Color = hasRunning ? p.cyan : (hasError ? p.rose : p.emerald)
+            VStack(alignment: .leading, spacing: 7) {
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                        expanded.value.toggle()
                     }
-                    let statusColor: Color = trace.status == "success"
-                        ? p.emerald
-                        : ((trace.status == "denied" || trace.status == "blocked") ? p.rose : p.cyan)
-                    HStack(spacing: 8) {
+                } label: {
+                    HStack(spacing: 7) {
                         ZStack {
-                            Circle().fill(statusColor.opacity(0.14)).frame(width: 18, height: 18)
-                            Circle().fill(statusColor).frame(width: 5, height: 5)
+                            Circle().fill(dotColor.opacity(0.16)).frame(width: 16, height: 16)
+                            Circle().fill(dotColor).frame(width: 5.5, height: 5.5)
                         }
-                        Text(trace.toolName)
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundColor(p.ink1)
-                        Text(trace.summary)
-                            .font(.system(size: 11))
-                            .foregroundColor(p.ink3)
+                        Text(compactSummary)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(p.ink2)
                             .lineLimit(1)
-                        Spacer(minLength: 4)
-                        if trace.durationMs > 0 {
-                            Text("\(trace.durationMs)ms")
-                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        if !totalDurationLabel.isEmpty {
+                            Text(totalDurationLabel)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
                                 .foregroundColor(p.ink3)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(p.surface2.opacity(0.75)))
                         }
+                        Image(systemName: expanded.value ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(p.ink3)
                     }
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 6)
+                    .grokGlassCapsule(fill: p.surface2.opacity(p.isDark ? 0.56 : 0.78), border: p.hairline)
+                }
+                .buttonStyle(GrokPressStyle(scale: 0.97))
+
+                if expanded.value {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(Array(traces.enumerated()), id: \.element.id) { idx, trace in
+                                if idx > 0 {
+                                    Rectangle()
+                                        .fill(p.hairline)
+                                        .frame(height: 0.75)
+                                        .padding(.leading, 34)
+                                }
+                                let statusColor: Color = trace.status == "success"
+                                    ? p.emerald
+                                    : ((trace.status == "denied" || trace.status == "blocked") ? p.rose : p.cyan)
+                                HStack(spacing: 8) {
+                                    ZStack {
+                                        Circle().fill(statusColor.opacity(0.14)).frame(width: 16, height: 16)
+                                        Circle().fill(statusColor).frame(width: 4.5, height: 4.5)
+                                    }
+                                    Text(trace.toolName)
+                                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                        .foregroundColor(p.ink1)
+                                    Text(trace.summary)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(p.ink3)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if trace.durationMs > 0 {
+                                        Text("\(trace.durationMs)ms")
+                                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                            .foregroundColor(p.ink3)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Capsule().fill(p.surface2.opacity(0.75)))
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6.5)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: traces.count > 6 ? 220 : nil)
+                    .grokPanel(cornerRadius: 12, fill: p.surface2.opacity(p.isDark ? 0.42 : 0.58), shadow: 4)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .grokPanel(cornerRadius: 12, fill: p.surface2.opacity(p.isDark ? 0.42 : 0.58), shadow: 4)
         }
     }
 }
@@ -275,28 +349,363 @@ public struct CodeArtifactCardView: View {
     }
 }
 
+private enum MarkdownBlock: Identifiable {
+    case heading(id: Int, level: Int, text: String)
+    case paragraph(id: Int, text: String)
+    case bullet(id: Int, text: String)
+    case numbered(id: Int, index: String, text: String)
+    case blockquote(id: Int, text: String)
+    case codeBlock(id: Int, language: String, code: String)
+    case table(id: Int, headers: [String], rows: [[String]])
+    case divider(id: Int)
+
+    var id: Int {
+        switch self {
+        case .heading(let id, _, _),
+             .paragraph(let id, _),
+             .bullet(let id, _),
+             .numbered(let id, _, _),
+             .blockquote(let id, _),
+             .codeBlock(let id, _, _),
+             .table(let id, _, _),
+             .divider(let id):
+            return id
+        }
+    }
+}
+
+private enum MarkdownBlockParser {
+    static func parse(_ source: String) -> [MarkdownBlock] {
+        let lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var blocks: [MarkdownBlock] = []
+        var i = 0
+        var nextId = 0
+
+        func makeId() -> Int {
+            defer { nextId += 1 }
+            return nextId
+        }
+
+        while i < lines.count {
+            let line = lines[i]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+
+            if trimmed.isEmpty {
+                i += 1
+                continue
+            }
+
+            // 1. Fenced code block (```lang ... ```)
+            if trimmed.hasPrefix("```") {
+                let lang = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                var codeLines: [String] = []
+                i += 1
+                while i < lines.count {
+                    if lines[i].trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                        i += 1
+                        break
+                    }
+                    codeLines.append(lines[i])
+                    i += 1
+                }
+                blocks.append(.codeBlock(id: makeId(), language: lang.isEmpty ? "code" : lang, code: codeLines.joined(separator: "\n")))
+                continue
+            }
+
+            // 2. Horizontal rule (--- / *** / ___)
+            if trimmed == "---" || trimmed == "***" || trimmed == "___" {
+                blocks.append(.divider(id: makeId()))
+                i += 1
+                continue
+            }
+
+            // 3. Headings (# .. ######)
+            if let heading = parseHeading(trimmed) {
+                blocks.append(.heading(id: makeId(), level: heading.0, text: heading.1))
+                i += 1
+                continue
+            }
+
+            // 4. Markdown Table (| col | col | followed by | --- | --- |)
+            if trimmed.hasPrefix("|"), i + 1 < lines.count, isTableSeparator(lines[i + 1]) {
+                let headers = splitTableRow(trimmed)
+                i += 2
+                var rows: [[String]] = []
+                while i < lines.count {
+                    let rowLine = lines[i].trimmingCharacters(in: .whitespaces)
+                    if !rowLine.hasPrefix("|") { break }
+                    rows.append(splitTableRow(rowLine))
+                    i += 1
+                }
+                blocks.append(.table(id: makeId(), headers: headers, rows: rows))
+                continue
+            }
+
+            // 5. Blockquote (> ...)
+            if trimmed.hasPrefix(">") {
+                var qLines: [String] = []
+                while i < lines.count {
+                    let t = lines[i].trimmingCharacters(in: .whitespaces)
+                    if !t.hasPrefix(">") { break }
+                    var content = String(t.dropFirst())
+                    if content.hasPrefix(" ") { content = String(content.dropFirst()) }
+                    qLines.append(content)
+                    i += 1
+                }
+                blocks.append(.blockquote(id: makeId(), text: qLines.joined(separator: "\n")))
+                continue
+            }
+
+            // 6. Unordered list (- / * / •)
+            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("• ") {
+                blocks.append(.bullet(id: makeId(), text: String(trimmed.dropFirst(2))))
+                i += 1
+                continue
+            }
+
+            // 7. Ordered list (1. / 2. / ...)
+            if let ord = parseOrderedItem(trimmed) {
+                blocks.append(.numbered(id: makeId(), index: ord.0, text: ord.1))
+                i += 1
+                continue
+            }
+
+            // 8. Normal paragraph (merge contiguous plain lines)
+            var paraLines: [String] = [line]
+            i += 1
+            while i < lines.count {
+                let nextTrim = lines[i].trimmingCharacters(in: .whitespaces)
+                if nextTrim.isEmpty
+                    || nextTrim.hasPrefix("```")
+                    || nextTrim.hasPrefix("#")
+                    || nextTrim.hasPrefix(">")
+                    || nextTrim.hasPrefix("- ")
+                    || nextTrim.hasPrefix("* ")
+                    || nextTrim.hasPrefix("• ")
+                    || nextTrim == "---"
+                    || nextTrim == "***"
+                    || (nextTrim.hasPrefix("|") && i + 1 < lines.count && isTableSeparator(lines[i + 1]))
+                    || parseOrderedItem(nextTrim) != nil
+                {
+                    break
+                }
+                paraLines.append(lines[i])
+                i += 1
+            }
+            blocks.append(.paragraph(id: makeId(), text: paraLines.joined(separator: "\n")))
+        }
+        return blocks
+    }
+
+    private static func parseHeading(_ line: String) -> (Int, String)? {
+        var hashes = 0
+        for ch in line {
+            if ch == "#" { hashes += 1 } else { break }
+        }
+        guard hashes >= 1 && hashes <= 6 else { return nil }
+        let rest = line.dropFirst(hashes)
+        guard rest.first == " " else { return nil }
+        return (hashes, rest.trimmingCharacters(in: .whitespaces))
+    }
+
+    private static func parseOrderedItem(_ line: String) -> (String, String)? {
+        guard let dotIdx = line.firstIndex(of: ".") else { return nil }
+        let prefix = line[..<dotIdx]
+        guard !prefix.isEmpty, prefix.count <= 3, prefix.allSatisfy(\.isNumber) else { return nil }
+        let afterDot = line.index(after: dotIdx)
+        guard afterDot < line.endIndex, line[afterDot] == " " else { return nil }
+        let content = String(line[line.index(after: afterDot)...]).trimmingCharacters(in: .whitespaces)
+        return ("\(prefix).", content)
+    }
+
+    private static func isTableSeparator(_ line: String) -> Bool {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        guard t.contains("-") && t.contains("|") else { return false }
+        let allowed = CharacterSet(charactersIn: "|-: ")
+        return t.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
+    private static func splitTableRow(_ line: String) -> [String] {
+        var s = line.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("|") { s.removeFirst() }
+        if s.hasSuffix("|") { s.removeLast() }
+        return s.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+}
+
+private struct InlineCodeBlockCard: View {
+    @Environment(\.grokPalette) private var p
+    let language: String
+    let code: String
+    @StateObject private var copied = LocalValue(false)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(language.uppercased())
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundColor(Color(argb: 0xFF9CA3AF))
+                Spacer()
+                Button {
+                    AppleClipboard.copy(code)
+                    copied.value = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: copied.value ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(copied.value ? "已复制" : "复制")
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .foregroundColor(copied.value ? p.emerald : Color(argb: 0xFFCBD5E1))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(Color.white.opacity(0.06))
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(code)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundColor(Color(argb: 0xFFE5E7EB))
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .padding(11)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.codeBg))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.hairlineStrong, lineWidth: 0.75))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
 public struct RichMarkdownView: View {
     @Environment(\.grokPalette) private var p
     let text: String
 
     public var body: some View {
-        let cleaned = text.replacingOccurrences(of: "```", with: "")
+        let blocks = MarkdownBlockParser.parse(text)
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(blocks) { block in
+                switch block {
+                case .heading(_, let level, let content):
+                    inlineText(content)
+                        .font(.system(size: headingSize(level), weight: level <= 2 ? .bold : .semibold))
+                        .foregroundColor(p.ink1)
+                        .padding(.top, level == 1 ? 6 : 4)
+
+                case .paragraph(_, let content):
+                    inlineText(content)
+                        .font(.system(size: 14.5))
+                        .foregroundColor(p.ink1)
+                        .lineSpacing(5.5)
+
+                case .bullet(_, let content):
+                    HStack(alignment: .top, spacing: 8) {
+                        Circle()
+                            .fill(p.cyan.opacity(0.85))
+                            .frame(width: 5, height: 5)
+                            .padding(.top, 8)
+                        inlineText(content)
+                            .font(.system(size: 14))
+                            .foregroundColor(p.ink1)
+                            .lineSpacing(5)
+                    }
+                    .padding(.leading, 4)
+
+                case .numbered(_, let idx, let content):
+                    HStack(alignment: .top, spacing: 7) {
+                        Text(idx)
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(p.cyan)
+                            .frame(minWidth: 22, alignment: .trailing)
+                        inlineText(content)
+                            .font(.system(size: 14))
+                            .foregroundColor(p.ink1)
+                            .lineSpacing(5)
+                    }
+
+                case .blockquote(_, let content):
+                    HStack(alignment: .top, spacing: 10) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(p.cyan.opacity(0.75))
+                            .frame(width: 3)
+                        inlineText(content)
+                            .font(.system(size: 13.5))
+                            .foregroundColor(p.ink2)
+                            .lineSpacing(4.5)
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.surface2.opacity(0.65)))
+
+                case .codeBlock(_, let lang, let code):
+                    InlineCodeBlockCard(language: lang, code: code)
+
+                case .table(_, let headers, let rows):
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 0) {
+                                ForEach(Array(headers.enumerated()), id: \.offset) { _, h in
+                                    inlineText(h)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(p.ink1)
+                                        .frame(minWidth: 96, maxWidth: 200, alignment: .leading)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 7)
+                                }
+                            }
+                            .background(p.surface2.opacity(0.9))
+
+                            ForEach(Array(rows.enumerated()), id: \.offset) { rIdx, row in
+                                Rectangle().fill(p.hairline).frame(height: 0.75)
+                                HStack(spacing: 0) {
+                                    ForEach(0..<max(headers.count, row.count), id: \.self) { cIdx in
+                                        let cell = cIdx < row.count ? row[cIdx] : ""
+                                        inlineText(cell)
+                                            .font(.system(size: 12))
+                                            .foregroundColor(p.ink2)
+                                            .frame(minWidth: 96, maxWidth: 200, alignment: .leading)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6.5)
+                                    }
+                                }
+                                .background(rIdx % 2 == 1 ? p.surface2.opacity(0.32) : Color.clear)
+                            }
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(p.hairlineStrong, lineWidth: 0.75))
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    }
+
+                case .divider:
+                    GrokHairline()
+                        .padding(.vertical, 4)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+        .tint(p.cyan)
+    }
+
+    private func headingSize(_ level: Int) -> CGFloat {
+        switch level {
+        case 1: return 19
+        case 2: return 16.5
+        case 3: return 15
+        default: return 14.2
+        }
+    }
+
+    private func inlineText(_ raw: String) -> Text {
         if let attr = try? AttributedString(
-            markdown: cleaned,
+            markdown: raw,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         ) {
-            Text(attr)
-                .font(.system(size: 14.5))
-                .foregroundColor(p.ink1)
-                .lineSpacing(5.5)
-                .textSelection(.enabled)
-        } else {
-            Text(cleaned)
-                .font(.system(size: 14.5))
-                .foregroundColor(p.ink1)
-                .lineSpacing(5.5)
-                .textSelection(.enabled)
+            return Text(attr)
         }
+        return Text(raw)
     }
 }
 

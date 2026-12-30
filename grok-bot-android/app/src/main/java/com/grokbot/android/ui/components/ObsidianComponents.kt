@@ -2,10 +2,12 @@ package com.grokbot.android.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,9 +38,12 @@ import com.grokbot.android.data.protocol.ToolCallTrace
 import com.grokbot.android.ui.theme.LocalObsidianPalette
 
 fun formatRichMarkdown(raw: String, palette: ObsidianPalette): AnnotatedString {
-    // Strip markdown heading markers cleanly & format fenced code blocks before inline spans
+    // Normalize headings, bullets, blockquotes, and rules cleanly before inline spans
     val normalized = raw
         .replace(Regex("(?m)^#{1,6}\\s+(.+)$")) { "**${it.groupValues[1].trim()}**" }
+        .replace(Regex("(?m)^\\s*[-*]\\s+")) { "• " }
+        .replace(Regex("(?m)^>\\s?(.*)$")) { "│ ${it.groupValues[1]}" }
+        .replace(Regex("(?m)^(?:---|\\*\\*\\*|___)\\s*$")) { "────────────" }
     val fenceRegex = Regex("""```[a-zA-Z0-9_+-]*\n([\s\S]*?)```""")
     val inlineRegex = Regex("""(\*\*[^*]+\*\*|`[^`\n]+`)""")
 
@@ -245,56 +250,130 @@ fun ThinkingAccordion(
 fun ToolCallsStrip(traces: List<ToolCallTrace>) {
     if (traces.isEmpty()) return
     val p = LocalObsidianPalette.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = p.surface1,
-        border = BorderStroke(0.75.dp, p.hairline)
-    ) {
-        Column {
-            traces.forEachIndexed { idx, trace ->
-                if (idx > 0) {
-                    HorizontalDivider(
-                        color = p.hairline,
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(horizontal = 10.dp)
-                    )
-                }
-                Row(
+    var expanded by remember(traces.first().id) { mutableStateOf(false) }
+    val hasRunning = traces.any { it.status == "running" }
+    val hasError = traces.any { it.status == "denied" || it.status == "blocked" }
+    val totalMs = traces.sumOf { it.durationMs.coerceAtLeast(0) }
+    val durationLabel = when {
+        totalMs >= 1000 -> String.format("%.1fs", totalMs / 1000f)
+        totalMs > 0 -> "${totalMs}ms"
+        else -> ""
+    }
+    val summaryText = remember(traces) {
+        val active = traces.lastOrNull { it.status == "running" }
+        if (active != null) {
+            "执行中 · ${active.toolName}（共 ${traces.size} 步）"
+        } else {
+            val grouped = traces.groupingBy { it.toolName }.eachCount()
+                .entries.take(2).joinToString(" / ") { (name, cnt) -> if (cnt > 1) "$name ×$cnt" else name }
+            "已调用 ${traces.size} 次工具 · $grouped"
+        }
+    }
+    val dotColor = when {
+        hasRunning -> p.cyan
+        hasError -> p.rose
+        else -> p.emerald
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(p.surface2)
+                .border(0.75.dp, p.hairline, RoundedCornerShape(999.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Text(
+                text = summaryText,
+                color = p.ink2,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (durationLabel.isNotEmpty()) {
+                Text(
+                    text = durationLabel,
+                    color = p.ink3,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp
+                )
+            }
+            Icon(
+                imageVector = if (expanded) GrokIcons.ChevronUp else GrokIcons.ChevronDown,
+                contentDescription = null,
+                tint = p.ink3,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+
+        if (expanded) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = p.surface1,
+                border = BorderStroke(0.75.dp, p.hairline)
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.5.dp)
-                            .clip(CircleShape)
-                            .background(if (trace.status == "success") p.emerald else p.cyan)
-                    )
-                    Text(
-                        text = trace.toolName,
-                        color = p.ink1,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = trace.summary,
-                        color = p.ink3,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (trace.durationMs > 0) {
-                        Text(
-                            text = "${trace.durationMs}ms",
-                            color = p.ink3,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp
-                        )
+                    traces.forEachIndexed { idx, trace ->
+                        if (idx > 0) {
+                            HorizontalDivider(
+                                color = p.hairline,
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (trace.status == "success") p.emerald else if (trace.status == "denied" || trace.status == "blocked") p.rose else p.cyan)
+                            )
+                            Text(
+                                text = trace.toolName,
+                                color = p.ink1,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = trace.summary,
+                                color = p.ink3,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (trace.durationMs > 0) {
+                                Text(
+                                    text = "${trace.durationMs}ms",
+                                    color = p.ink3,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
                     }
                 }
             }

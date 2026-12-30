@@ -696,6 +696,19 @@ function spawnAgentStream({ agent, bins, workspace, prompt, options, runId, res,
     let fullText = "";
     let thinkingBuf = "";
     let emittedThinkingCount = 0;
+    const toolStartTimes = new Map();
+
+    const summarizeToolArgs = (args) => {
+      if (!args) return "";
+      if (typeof args === "string") return args.slice(0, 80);
+      if (typeof args === "object") {
+        if (typeof args.command === "string") return `$ ${args.command}`.slice(0, 80);
+        if (typeof args.path === "string") return args.path.slice(0, 80);
+        if (typeof args.pattern === "string") return `/${args.pattern}/`.slice(0, 80);
+        return JSON.stringify(args).slice(0, 80);
+      }
+      return String(args).slice(0, 80);
+    };
 
     const flushThinking = (force = false) => {
       const cleaned = thinkingBuf.trim();
@@ -738,8 +751,9 @@ function spawnAgentStream({ agent, bins, workspace, prompt, options, runId, res,
           }
         } else if (evt.type === "tool_execution_start") {
           const toolName = evt.toolName || evt.name || "omp:tool";
-          const tcId = evt.toolCallId || `tc_${toolName}`;
-          const argSummary = typeof evt.args === "object" ? JSON.stringify(evt.args).slice(0, 80) : String(evt.args || "");
+          const tcId = evt.toolCallId || `tc_${toolName}_${Date.now()}`;
+          toolStartTimes.set(tcId, Date.now());
+          const argSummary = summarizeToolArgs(evt.args);
           writeSse(res, {
             type: "tool_call",
             toolCall: {
@@ -754,6 +768,11 @@ function spawnAgentStream({ agent, bins, workspace, prompt, options, runId, res,
         } else if (evt.type === "tool_execution_end") {
           const toolName = evt.toolName || evt.name || "omp:tool";
           const tcId = evt.toolCallId || `tc_${toolName}`;
+          const startedMs = toolStartTimes.get(tcId);
+          toolStartTimes.delete(tcId);
+          const measuredMs = typeof evt.durationMs === "number" && evt.durationMs > 0
+            ? Math.round(evt.durationMs)
+            : (startedMs ? Math.max(1, Date.now() - startedMs) : 12);
           writeSse(res, {
             type: "tool_call",
             toolCall: {
@@ -761,7 +780,7 @@ function spawnAgentStream({ agent, bins, workspace, prompt, options, runId, res,
               toolName: `omp:${toolName}`,
               summary: evt.isError ? `执行出错` : `执行完成`,
               status: evt.isError ? "blocked" : "success",
-              durationMs: Math.round(evt.durationMs || 85),
+              durationMs: measuredMs,
             },
           });
         } else if (evt.type === "message_end" && evt.message?.role === "assistant" && !fullText) {
