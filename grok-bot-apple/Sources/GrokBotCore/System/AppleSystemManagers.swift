@@ -1,0 +1,280 @@
+import Foundation
+import AVFoundation
+import UserNotifications
+
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+public enum AppleClipboard {
+    public static func copy(_ text: String) {
+        #if canImport(UIKit)
+        UIPasteboard.general.string = text
+        #elseif canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+    }
+
+    public static var deviceIdentifier: String {
+        #if canImport(UIKit)
+        return "iPhone-iOS"
+        #else
+        return Host.current().localizedName ?? "Mac-Apple"
+        #endif
+    }
+}
+
+/// Native Apple Notification Manager supporting direct one-tap Approve / Deny actions
+/// on iOS Lock Screen & macOS Notification Center (zero biometric interruption).
+public final class AppleApprovalNotificationManager: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    public static let shared = AppleApprovalNotificationManager()
+    public static let categoryId = "GROK_PC_APPROVAL"
+    public static let approveActionId = "APPROVE_ACTION"
+    public static let denyActionId = "DENY_ACTION"
+
+    public var onDecision: (@Sendable (String, Bool) -> Void)?
+    public var onOpenApproval: (@Sendable (String) -> Void)?
+
+    private var isBundledApp: Bool {
+        Bundle.main.bundleURL.pathExtension == "app"
+    }
+
+    public func configure() {
+        guard isBundledApp else { return }
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+
+        let approve = UNNotificationAction(
+            identifier: Self.approveActionId,
+            title: "批准执行",
+            options: []
+        )
+        let deny = UNNotificationAction(
+            identifier: Self.denyActionId,
+            title: "拒绝拦截",
+            options: [.destructive]
+        )
+        let category = UNNotificationCategory(
+            identifier: Self.categoryId,
+            actions: [deny, approve],
+            intentIdentifiers: [],
+            options: []
+        )
+        center.setNotificationCategories([category])
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    public func postApprovalNotification(_ req: ApprovalRequest) {
+        guard isBundledApp else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "\(req.agentName) 请求授权 · \(req.riskLevel.rawValue)"
+        content.subtitle = req.title
+        content.body = "$ \(req.commandPreview)\n\(req.workspacePath)"
+        content.sound = .default
+        content.categoryIdentifier = Self.categoryId
+        content.userInfo = ["approvalId": req.id]
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.2, repeats: false)
+        let notif = UNNotificationRequest(identifier: "apr_\(req.id)", content: content, trigger: trigger)
+        UNUserNotificationCenter.current().add(notif)
+    }
+
+    public func cancel(approvalId: String) {
+        guard isBundledApp else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["apr_\(approvalId)"])
+    }
+
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .list]
+    }
+
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        guard let id = response.notification.request.content.userInfo["approvalId"] as? String else { return }
+        switch response.actionIdentifier {
+        case Self.approveActionId:
+            onDecision?(id, true)
+        case Self.denyActionId:
+            onDecision?(id, false)
+        default:
+            onOpenApproval?(id)
+        }
+    }
+}
+
+/// Native Apple AVSpeechSynthesizer (TTS) + AVAudioRecorder (AAC mic capture with VAD silence stop).
+public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+    private let synthesizer = AVSpeechSynthesizer()
+    private var recorder: AVAudioRecorder?
+    private var recordingURL: URL?
+    private var vadTimer: Timer?
+    private var recordingStartedAt: Date = Date()
+    private var lastLoudAt: Date = Date()
+    private var speechDetected: Bool = false
+
+    public private(set) var currentSpeakingId: String?
+    public private(set) var isRecording: Bool = false
+
+    public var onSpeakingChanged: ((String?) -> Void)?
+    public var onListeningChanged: ((Bool) -> Void)?
+    public var onAudioCaptured: ((Data) -> Void)?
+    public var onError: ((String) -> Void)?
+
+    public override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    public func toggleSpeak(messageId: String, rawMarkdown: String) -> Bool {
+        if currentSpeakingId == messageId && synthesizer.isSpeaking {
+            stopSpeaking()
+            return false
+        }
+        return speak(utteranceId: messageId, text: rawMarkdown)
+    }
+
+    @discardableResult
+    public func speak(utteranceId: String, text: String) -> Bool {
+        stopSpeaking()
+        let cleaned = sanitizeForSpeech(text)
+        guard !cleaned.isEmpty else { return false }
+
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetooth])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+
+        let utterance = AVSpeechUtterance(string: cleaned)
+        utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? AVSpeechSynthesisVoice(language: "en-US")
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.04
+        currentSpeakingId = utteranceId
+        onSpeakingChanged?(utteranceId)
+        synthesizer.speak(utterance)
+        return true
+    }
+
+    public func stopSpeaking() {
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        currentSpeakingId = nil
+        onSpeakingChanged?(nil)
+    }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async {
+            self.currentSpeakingId = nil
+            self.onSpeakingChanged?(nil)
+        }
+    }
+
+    public func startRecording() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.stopSpeaking()
+            self.stopRecording(submit: false)
+
+            #if os(iOS)
+            do {
+                try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+                try AVAudioSession.sharedInstance().setActive(true)
+            } catch {
+                self.onError?("无法配置音频会话: \(error.localizedDescription)")
+                return
+            }
+            #endif
+
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("grok_voice_\(Int(Date().timeIntervalSince1970 * 1000)).m4a")
+            let settings: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: 16000,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderBitRateKey: 64000,
+                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
+            ]
+
+            do {
+                let rec = try AVAudioRecorder(url: url, settings: settings)
+                rec.isMeteringEnabled = true
+                guard rec.prepareToRecord(), rec.record() else {
+                    self.onError?("无法启动麦克风录音")
+                    return
+                }
+                self.recorder = rec
+                self.recordingURL = url
+                self.isRecording = true
+                self.recordingStartedAt = Date()
+                self.lastLoudAt = Date()
+                self.speechDetected = false
+                self.onListeningChanged?(true)
+
+                self.vadTimer?.invalidate()
+                self.vadTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: true) { [weak self] _ in
+                    self?.pollVoiceActivity()
+                }
+            } catch {
+                self.onError?("麦克风启动失败: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func pollVoiceActivity() {
+        guard isRecording, let rec = recorder else { return }
+        rec.updateMeters()
+        let power = rec.averagePower(forChannel: 0) // dBFS (-160..0)
+        let now = Date()
+        if power > -36 {
+            speechDetected = true
+            lastLoudAt = now
+        }
+        let elapsed = now.timeIntervalSince(recordingStartedAt)
+        let silence = now.timeIntervalSince(lastLoudAt)
+        if (speechDetected && silence >= 1.5 && elapsed >= 1.2) || elapsed >= 15.0 {
+            stopRecording(submit: true)
+        }
+    }
+
+    public func stopRecording(submit: Bool) {
+        vadTimer?.invalidate()
+        vadTimer = nil
+        let wasRecording = isRecording
+        isRecording = false
+        let rec = recorder
+        recorder = nil
+        let url = recordingURL
+        recordingURL = nil
+
+        if wasRecording {
+            rec?.stop()
+            onListeningChanged?(false)
+        }
+
+        if submit, let url, let data = try? Data(contentsOf: url), data.count > 1024 {
+            try? FileManager.default.removeItem(at: url)
+            onAudioCaptured?(data)
+        } else if let url {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func sanitizeForSpeech(_ text: String) -> String {
+        var s = text
+        if let codeRe = try? NSRegularExpression(pattern: "```[\\s\\S]*?```") {
+            s = codeRe.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "，代码片段已略过，")
+        }
+        s = s.replacingOccurrences(of: "`", with: "")
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "#", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(s.prefix(1400))
+    }
+}

@@ -7,7 +7,8 @@
 ```text
 .
 ├── grok-bot-android/          # 原生 Android App (Kotlin + Jetpack Compose + OkHttp SSE)
-├── pc-gateway/                # 零依赖 Node.js PC Agent 网关 + Web 控制台 + 一键后台服务安装脚本
+├── grok-bot-apple/            # 原生 Apple 全平台 App (SwiftUI Universal · iOS 17+ / iPadOS / macOS 14+)
+├── pc-gateway/                # 零依赖 Node.js PC Agent 网关 + 极简 Web 配置日志页 + 一键后台服务安装脚本
 │   ├── server.mjs             # 网关主程序 (SSE 多 Agent / 高危审批 / 多源热脉 / 本地语音转写)
 │   ├── public/index.html      # 极简 Web 运维页（仅保留网关配置与实时日志）
 │   ├── install.sh             # macOS launchd / Linux systemd 一键安装为后台服务脚本

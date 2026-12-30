@@ -22,5 +22,12 @@ pc-gateway/gateway-state.json
 pc-gateway/*.log
 *.log
 
+# Apple SwiftPM / Xcode build outputs
+grok-bot-apple/.build/
+grok-bot-apple/.swiftpm/
+grok-bot-apple/dist/
+grok-bot-apple/*.xcodeproj/xcuserdata/
+*.xcuserstate
+
 # Private / local indicators policy
 local-indicators/
