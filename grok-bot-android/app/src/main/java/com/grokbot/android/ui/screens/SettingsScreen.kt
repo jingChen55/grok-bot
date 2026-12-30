@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.grokbot.android.data.protocol.PcTransportMode
 import com.grokbot.android.data.protocol.QuotaMetric
+import com.grokbot.android.system.AppUpdateManager
 import com.grokbot.android.ui.components.ObsidianCard
 import com.grokbot.android.ui.components.ThemePaletteGrid
 import com.grokbot.android.ui.icons.GrokIcons
@@ -55,7 +56,10 @@ fun SettingsScreen(
     onToggleBiometric: () -> Unit,
     onToggleAutoApproveReadOnly: () -> Unit,
     onToggleMemory: () -> Unit,
-    onDeleteMemory: (String) -> Unit
+    onDeleteMemory: (String) -> Unit,
+    onCheckForUpdates: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
+    onOpenReleasesPage: () -> Unit = {}
 ) {
     val sub = state.settingsSubpage
     if (sub != null) {
@@ -73,7 +77,10 @@ fun SettingsScreen(
             onToggleBiometric = onToggleBiometric,
             onToggleAutoApproveReadOnly = onToggleAutoApproveReadOnly,
             onToggleMemory = onToggleMemory,
-            onDeleteMemory = onDeleteMemory
+            onDeleteMemory = onDeleteMemory,
+            onCheckForUpdates = onCheckForUpdates,
+            onInstallUpdate = onInstallUpdate,
+            onOpenReleasesPage = onOpenReleasesPage
         )
     } else {
         SettingsGroupedListHub(
@@ -329,7 +336,27 @@ private fun SettingsGroupedListHub(
                         showDivider = false,
                         onClick = { onOpenSubpage(SettingsSubpage.ABOUT) },
                         trailingContent = {
-                            Text("v1.0 · v2", color = p.ink3, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                            val newer = state.availableRelease
+                            if (newer != null) {
+                                Text(
+                                    text = "发现 ${newer.tag}",
+                                    color = p.emerald,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(p.emeraldSoft)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = "v${AppUpdateManager.currentVersion} · GitHub",
+                                    color = p.ink3,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     )
                 }
@@ -482,7 +509,10 @@ private fun SettingsSubpageView(
     onToggleBiometric: () -> Unit,
     onToggleAutoApproveReadOnly: () -> Unit,
     onToggleMemory: () -> Unit,
-    onDeleteMemory: (String) -> Unit
+    onDeleteMemory: (String) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    onOpenReleasesPage: () -> Unit
 ) {
     val p = LocalObsidianPalette.current
     var urlInput by remember(state.connectionConfig.baseUrl) { mutableStateOf(state.connectionConfig.baseUrl) }
@@ -771,14 +801,16 @@ private fun SettingsSubpageView(
             SettingsSubpage.ABOUT -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp)
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item {
                         ObsidianCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 listOf(
-                                    "应用版本" to "v1.0.0-debug (Jetpack Compose)",
-                                    "网关协议" to "PC Gateway Protocol v2",
+                                    "应用版本" to "v${AppUpdateManager.currentVersion} (Jetpack Compose)",
+                                    "更新源" to "GitHub Releases (${AppUpdateManager.GITHUB_REPO})",
+                                    "网关协议" to "PC Gateway Protocol v2.2",
                                     "在线主机" to "${state.selectedComputer.name} (${state.selectedComputer.latencyMs}ms)",
                                     "传输模式" to state.connectionConfig.transportMode.label,
                                     "当前配色" to "${state.themeMode.label} (${state.themeMode.subtitle})"
@@ -790,7 +822,76 @@ private fun SettingsSubpageView(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(k, color = p.ink2, fontSize = 13.sp)
-                                        Text(v, color = p.ink1, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                        Text(v, color = p.ink1, fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        ObsidianCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("应用版本更新", color = p.ink1, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(state.updateStatusText, color = p.ink2, fontSize = 12.sp)
+
+                                state.updateDownloadProgress?.let { progress ->
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                                        color = p.cyan,
+                                        trackColor = p.surface2
+                                    )
+                                }
+
+                                state.availableRelease?.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+                                    Text(
+                                        text = notes.take(240),
+                                        color = p.ink3,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 17.sp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(p.surface2)
+                                            .padding(10.dp)
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    if (state.availableRelease != null) {
+                                        Button(
+                                            onClick = onInstallUpdate,
+                                            enabled = state.updateDownloadProgress == null,
+                                            modifier = Modifier.weight(1f).height(42.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = p.ctaBg, contentColor = p.ctaFg)
+                                        ) {
+                                            Text("下载并安装新版 APK", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = onCheckForUpdates,
+                                            enabled = !state.updateChecking,
+                                            modifier = Modifier.weight(1f).height(42.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = p.ctaBg, contentColor = p.ctaFg)
+                                        ) {
+                                            Text(
+                                                if (state.updateChecking) "检查中..." else "检查 GitHub 新版本",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.5.sp
+                                            )
+                                        }
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = onOpenReleasesPage,
+                                        modifier = Modifier.height(42.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, p.hairlineStrong)
+                                    ) {
+                                        Text("Releases", color = p.ink2, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                                     }
                                 }
                             }

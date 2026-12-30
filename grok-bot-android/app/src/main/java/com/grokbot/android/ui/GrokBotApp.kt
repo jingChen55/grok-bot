@@ -248,22 +248,28 @@ fun GrokBotApp(
                             onUpdateStyleMatrix = viewModel::updateStyleMatrix
                         )
 
-                        AppTab.SETTINGS -> SettingsScreen(
-                            state = state,
-                            onOpenSubpage = viewModel::openSettingsSubpage,
-                            onBackToSettingsList = viewModel::exitSettingsSubpage,
-                            onSelectComputer = viewModel::selectComputer,
-                            onSelectAgent = viewModel::selectAgent,
-                            onSelectWorkspace = viewModel::selectWorkspace,
-                            onUpdateStyleMatrix = viewModel::updateStyleMatrix,
-                            onUpdateConnection = viewModel::updateConnectionConfig,
-                            onTestConnection = viewModel::testConnection,
-                            onSetThemeMode = selectTheme,
-                            onToggleBiometric = viewModel::toggleBiometricPolicy,
-                            onToggleAutoApproveReadOnly = viewModel::toggleAutoApproveReadOnly,
-                            onToggleMemory = viewModel::toggleMemoryEnabled,
-                            onDeleteMemory = viewModel::deleteMemory
-                        )
+                        AppTab.SETTINGS -> {
+                            val appCtx = androidx.compose.ui.platform.LocalContext.current
+                            SettingsScreen(
+                                state = state,
+                                onOpenSubpage = viewModel::openSettingsSubpage,
+                                onBackToSettingsList = viewModel::exitSettingsSubpage,
+                                onSelectComputer = viewModel::selectComputer,
+                                onSelectAgent = viewModel::selectAgent,
+                                onSelectWorkspace = viewModel::selectWorkspace,
+                                onUpdateStyleMatrix = viewModel::updateStyleMatrix,
+                                onUpdateConnection = viewModel::updateConnectionConfig,
+                                onTestConnection = viewModel::testConnection,
+                                onSetThemeMode = selectTheme,
+                                onToggleBiometric = viewModel::toggleBiometricPolicy,
+                                onToggleAutoApproveReadOnly = viewModel::toggleAutoApproveReadOnly,
+                                onToggleMemory = viewModel::toggleMemoryEnabled,
+                                onDeleteMemory = viewModel::deleteMemory,
+                                onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
+                                onInstallUpdate = { viewModel.installLatestUpdate(appCtx) },
+                                onOpenReleasesPage = { viewModel.openReleasesPage(appCtx) }
+                            )
+                        }
                     }
 
                     state.bannerToast?.let { toast ->

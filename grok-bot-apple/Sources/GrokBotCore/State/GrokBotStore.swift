@@ -157,6 +157,7 @@ public final class GrokBotStore: ObservableObject {
     // Settings: Memory & Quotas
     @Published public var memories: [MemoryItem] = GrokBotStore.defaultMemories()
     @Published public var quotas: [QuotaMetric] = GrokBotStore.defaultQuotas()
+    @Published public var updateState: AppUpdateState = .idle
     @Published public var bannerToast: String? = nil
 
     public let client = LivePcGatewayClient()
@@ -179,6 +180,7 @@ public final class GrokBotStore: ObservableObject {
             Task {
                 await testConnection(silent: true)
                 await refreshPulse(silent: true)
+                await checkForUpdates(silent: true)
             }
             startLiveSyncLoop()
         }
@@ -885,6 +887,60 @@ public final class GrokBotStore: ObservableObject {
             PcWorkspace(id: "ws-1", computerId: "mac-local", name: "chrome-extension", path: "/Users/k7/code/chrome-extension", gitBranch: "main", paneRef: "herdr:p_84a1"),
             PcWorkspace(id: "ws-2", computerId: "mac-local", name: "codex", path: "/Users/k7/code/codex", gitBranch: "main", paneRef: "herdr:p_91c4")
         ]
+    }
+
+    public func checkForUpdates(silent: Bool = false) async {
+        updateState = .checking
+        do {
+            guard let release = try await AppUpdateManager.fetchLatestRelease() else {
+                updateState = .upToDate(current: AppVersion.current, latestTag: "v\(AppVersion.current)")
+                if !silent { showToast("当前已是最新版本 v\(AppVersion.current)") }
+                return
+            }
+            if AppUpdateManager.isNewerVersion(remote: release.version, current: AppVersion.current) {
+                updateState = .available(release)
+                if !silent { showToast("发现新版本 \(release.tag)") }
+            } else {
+                updateState = .upToDate(current: AppVersion.current, latestTag: release.tag)
+                if !silent { showToast("已是最新版本 (\(release.tag))") }
+            }
+        } catch {
+            if silent {
+                updateState = .idle
+            } else {
+                updateState = .failed(error.localizedDescription)
+                showToast("检查更新失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func installLatestUpdate() {
+        guard let release = updateState.availableRelease else {
+            AppUpdateManager.openURL(AppVersion.releasesPageUrl)
+            return
+        }
+        #if os(macOS)
+        if let zipUrl = release.macOSZipUrl {
+            updateState = .installing("正在从 GitHub 下载 \(release.tag)...")
+            Task {
+                do {
+                    let msg = try await AppUpdateManager.downloadAndInstallMacOSUpdate(zipUrlString: zipUrl)
+                    updateState = .installing(msg)
+                    showToast(msg)
+                } catch {
+                    updateState = .failed(error.localizedDescription)
+                    showToast("自动安装失败，已为你打开 GitHub Releases")
+                    AppUpdateManager.openURL(release.htmlUrl)
+                }
+            }
+            return
+        }
+        #endif
+        AppUpdateManager.openURL(release.htmlUrl)
+    }
+
+    public func openReleasesPage() {
+        AppUpdateManager.openURL(updateState.availableRelease?.htmlUrl ?? AppVersion.releasesPageUrl)
     }
 
     public static func defaultMessages() -> [ChatMessage] {

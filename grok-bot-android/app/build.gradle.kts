@@ -7,20 +7,40 @@ plugins {
 
 android {
     namespace = "com.grokbot.android"
-    compileSdk = 37
-    buildToolsVersion = "37.0.0"
+    compileSdk = (project.findProperty("appCompileSdk") as String?)?.toIntOrNull() ?: 37
+    if (compileSdk == 37) {
+        buildToolsVersion = "37.0.0"
+    }
 
     defaultConfig {
         applicationId = "com.grokbot.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-mvp"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 10000
+        versionName = (project.findProperty("appVersionName") as String?) ?: "1.0.0"
+    }
+
+    signingConfigs {
+        create("releaseIfProvided") {
+            val ksFile = rootProject.file("release.keystore")
+            if (ksFile.exists() && !System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrBlank()) {
+                storeFile = ksFile
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "grokbot"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: storePassword
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = true
+            val ksFile = rootProject.file("release.keystore")
+            signingConfig = if (ksFile.exists() && !System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrBlank()) {
+                signingConfigs.getByName("releaseIfProvided")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -39,6 +59,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

@@ -1,5 +1,8 @@
 package com.grokbot.android.ui.state
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +12,8 @@ import com.grokbot.android.data.protocol.*
 import com.grokbot.android.data.repository.MockPcGatewayClient
 import com.grokbot.android.data.repository.OkHttpPcGatewayClient
 import com.grokbot.android.data.repository.PcGatewayClient
+import com.grokbot.android.system.AppReleaseInfo
+import com.grokbot.android.system.AppUpdateManager
 import com.grokbot.android.system.ApprovalEventBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,9 +133,13 @@ data class GrokBotUiState(
         true to "让 PC 上的 omp 检查一下当前分支的状态",
         false to "点击下方麦克风开始语音直控，或直接点快捷指令调度 PC 端智能体。"
     ),
-    // Settings: Memory & Quotas
+    // Settings: Memory & Quotas & Updates
     val memories: List<MemoryItem> = initialMemories(),
     val quotas: List<QuotaMetric> = initialQuotas(),
+    val updateChecking: Boolean = false,
+    val updateStatusText: String = "当前 v${AppUpdateManager.currentVersion} · 从 GitHub Releases 检查更新",
+    val availableRelease: AppReleaseInfo? = null,
+    val updateDownloadProgress: Float? = null,
     val bannerToast: String? = null
 ) {
     val selectedComputer: PcComputerNode
@@ -225,6 +234,7 @@ class GrokBotViewModel : ViewModel() {
         // Initial auto-connect & background run sync
         testConnection(silent = true)
         refreshPulse(silent = true)
+        checkForUpdates(silent = true)
         startLiveSyncLoop()
     }
 
@@ -973,6 +983,111 @@ class GrokBotViewModel : ViewModel() {
             activeClient().cancelRun(_uiState.value.connectionConfig, runId)
             delay(400)
             syncRunsFromGateway(silent = true)
+        }
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        _uiState.update {
+            it.copy(
+                updateChecking = true,
+                updateStatusText = "正在连接 GitHub Releases 检查新版本..."
+            )
+        }
+        viewModelScope.launch {
+            val res = AppUpdateManager.fetchLatestRelease()
+            res.onSuccess { rel ->
+                if (rel == null) {
+                    _uiState.update {
+                        it.copy(
+                            updateChecking = false,
+                            availableRelease = null,
+                            updateStatusText = "当前已是最新版本 v${AppUpdateManager.currentVersion}",
+                            bannerToast = if (!silent) "当前已是最新版本 v${AppUpdateManager.currentVersion}" else it.bannerToast
+                        )
+                    }
+                } else if (AppUpdateManager.isNewerVersion(rel.version)) {
+                    _uiState.update {
+                        it.copy(
+                            updateChecking = false,
+                            availableRelease = rel,
+                            updateStatusText = "发现新版本 ${rel.tag}（发布于 ${rel.publishedAt.ifBlank { "最近" }}）",
+                            bannerToast = if (!silent) "发现新版本 ${rel.tag}" else it.bannerToast
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            updateChecking = false,
+                            availableRelease = null,
+                            updateStatusText = "当前已是最新版本 v${AppUpdateManager.currentVersion}（远端 ${rel.tag}）",
+                            bannerToast = if (!silent) "当前已是最新版本 (${rel.tag})" else it.bannerToast
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        updateChecking = false,
+                        updateStatusText = if (silent) {
+                            "当前 v${AppUpdateManager.currentVersion} · 从 GitHub Releases 检查更新"
+                        } else {
+                            "检查失败：${err.message ?: "网络异常"}"
+                        },
+                        bannerToast = if (!silent) "检查更新失败：${err.message}" else it.bannerToast
+                    )
+                }
+            }
+        }
+    }
+
+    fun installLatestUpdate(context: Context) {
+        val rel = _uiState.value.availableRelease
+        val apkUrl = rel?.apkDownloadUrl
+        if (apkUrl.isNullOrBlank()) {
+            openReleasesPage(context)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                updateDownloadProgress = 0.01f,
+                updateStatusText = "正在从 GitHub 下载 ${rel.tag} 安装包..."
+            )
+        }
+        viewModelScope.launch {
+            val res = AppUpdateManager.downloadAndInstallApk(context, apkUrl) { p ->
+                _uiState.update {
+                    it.copy(
+                        updateDownloadProgress = p,
+                        updateStatusText = "正在下载 ${rel.tag} (${(p * 100).toInt()}%)..."
+                    )
+                }
+            }
+            res.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        updateDownloadProgress = null,
+                        updateStatusText = "安装包已就绪，请在系统弹窗确认升级",
+                        bannerToast = "已下载新版 APK，正在拉起安装"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        updateDownloadProgress = null,
+                        updateStatusText = "自动下载失败：${err.message}",
+                        bannerToast = "下载失败，请手动打开 Releases 页面"
+                    )
+                }
+            }
+        }
+    }
+
+    fun openReleasesPage(context: Context) {
+        val url = _uiState.value.availableRelease?.htmlUrl ?: AppUpdateManager.RELEASES_PAGE_URL
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
         }
     }
 

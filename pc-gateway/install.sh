@@ -177,6 +177,31 @@ case "$cmd" in
       echo "✅ 已为设备 ${s} 开启 USB 隧道 (127.0.0.1:${PORT})"
     done
     ;;
+  upgrade)
+    RAW_BASE="${GROK_REPO_RAW_BASE:-https://raw.githubusercontent.com/jingChen55/grok-bot/main/pc-gateway}"
+    APP_DIR="${INSTALL_HOME}/app"
+    echo "==> 正在从 GitHub 检查并拉取最新 PC Agent Gateway..."
+    mkdir -p "${APP_DIR}/public"
+    curl -fsSL "${RAW_BASE}/server.mjs" -o "${APP_DIR}/server.mjs.tmp"
+    curl -fsSL "${RAW_BASE}/public/index.html" -o "${APP_DIR}/public/index.html.tmp"
+    mv "${APP_DIR}/server.mjs.tmp" "${APP_DIR}/server.mjs"
+    mv "${APP_DIR}/public/index.html.tmp" "${APP_DIR}/public/index.html"
+    curl -fsSL "${RAW_BASE}/pi-mobile-bridge.ts" -o "${APP_DIR}/pi-mobile-bridge.ts" 2>/dev/null || true
+    chmod +x "${APP_DIR}/server.mjs"
+    if [ "$OS_TYPE" = "Darwin" ]; then
+      launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
+      sleep 0.4
+      launchctl bootstrap "gui/$(id -u)" "$PLIST"
+    else
+      systemctl --user restart "$UNIT"
+    fi
+    sleep 1.0
+    if curl -fsS -H "Authorization: Bearer ${TOKEN}" "http://127.0.0.1:${PORT}/v1/health" >/dev/null 2>&1; then
+      echo "✅ PC Agent Gateway 已升级并重启就绪 (http://127.0.0.1:${PORT})"
+    else
+      echo "⚠️ 升级完成，服务正在启动中，请运行 grok-gateway logs 查看详情"
+    fi
+    ;;
   uninstall)
     if [ "$OS_TYPE" = "Darwin" ]; then
       launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
@@ -191,7 +216,7 @@ case "$cmd" in
     echo "🗑 Grok Bot PC Gateway 后台服务已彻底卸载。"
     ;;
   *)
-    echo "用法: grok-gateway {status|start|stop|restart|logs|web|adb|uninstall}"
+    echo "用法: grok-gateway {status|start|stop|restart|upgrade|logs|web|adb|uninstall}"
     exit 1
     ;;
 esac
@@ -299,7 +324,7 @@ if curl -fsS -H "Authorization: Bearer ${TOKEN}" "http://127.0.0.1:${PORT}/v1/he
   echo "  Web 控制台 : http://127.0.0.1:${PORT}"
   echo "  手机局域网 : http://${LAN_IP}:${PORT}"
   echo "  Token      : ${TOKEN}"
-  echo "  管理命令   : ${CLI_BIN} {status|restart|logs|web|adb|uninstall}"
+  echo "  管理命令   : ${CLI_BIN} {status|restart|upgrade|logs|web|adb|uninstall}"
   echo "=========================================================="
   if [[ ":$PATH:" != *":${BIN_DIR}:"* ]]; then
     echo "提示: 可将 export PATH=\"\$HOME/.local/bin:\$PATH\" 加入 ~/.zshrc 直接使用 grok-gateway 命令"

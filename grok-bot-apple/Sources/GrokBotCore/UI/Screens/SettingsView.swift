@@ -104,9 +104,13 @@ private struct SettingsListHubView: View {
 
                     groupSection(title: "系统") {
                         settingsRow(icon: "info.circle.fill", tint: p.ink2, title: "协议与版本信息", divider: false) {
-                            Text("Apple v1.0 · v2")
-                                .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundColor(p.ink3)
+                            if let newer = store.updateState.availableRelease {
+                                GrokPill(text: "发现 \(newer.tag)", tint: p.emerald, icon: "arrow.down.circle.fill", monospaced: true)
+                            } else {
+                                Text("v\(AppVersion.current) · GitHub")
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundColor(p.ink3)
+                            }
                         } action: { store.settingsSubpage = .about }
                     }
                 }
@@ -776,7 +780,8 @@ private struct SettingsSubpageView: View {
             .padding(.top, 6)
 
             let rows: [(String, String, String)] = [
-                ("应用版本", "v1.0.0", "shippingbox.fill"),
+                ("应用版本", "v\(AppVersion.current)", "shippingbox.fill"),
+                ("更新源", "GitHub Releases (\(AppVersion.githubRepo))", "arrow.triangle.2.circlepath"),
                 ("支持平台", "iPhone (iOS 17+) · iPad · macOS 14+", "apple.logo"),
                 ("网关协议", "PC Gateway Protocol v2.2", "network"),
                 ("在线主机", "\(store.selectedComputer.name) (\(store.selectedComputer.latencyMs)ms)", "desktopcomputer"),
@@ -808,6 +813,114 @@ private struct SettingsSubpageView: View {
                 }
             }
             .grokPanel(cornerRadius: 18, fill: p.surface1.opacity(p.isDark ? 0.90 : 0.96), shadow: 10)
+
+            updateCard
+        }
+    }
+
+    private var updateCard: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(store.updateState.availableRelease != nil ? p.emerald : p.cyan)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("应用版本更新")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(p.ink1)
+                    Text(updateStatusText)
+                        .font(.system(size: 11))
+                        .foregroundColor(p.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                if case .checking = store.updateState {
+                    ProgressView().scaleEffect(0.75)
+                }
+            }
+
+            if let rel = store.updateState.availableRelease, !rel.notes.isEmpty {
+                Text(String(rel.notes.prefix(240)))
+                    .font(.system(size: 11.5))
+                    .foregroundColor(p.ink2)
+                    .lineSpacing(3)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(p.surface2.opacity(0.65)))
+            }
+
+            HStack(spacing: 9) {
+                if store.updateState.availableRelease != nil {
+                    Button {
+                        store.installLatestUpdate()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.down.to.line")
+                                .font(.system(size: 11.5, weight: .semibold))
+                            #if os(macOS)
+                            Text("下载并重启更新")
+                                .font(.system(size: 12.5, weight: .semibold))
+                            #else
+                            Text("前往下载新版")
+                                .font(.system(size: 12.5, weight: .semibold))
+                            #endif
+                        }
+                        .foregroundColor(p.ctaFg)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ctaBg))
+                    }
+                    .buttonStyle(GrokPressStyle(scale: 0.97))
+                } else {
+                    Button {
+                        Task { await store.checkForUpdates(silent: false) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Text("检查 GitHub 新版本")
+                                .font(.system(size: 12.5, weight: .semibold))
+                        }
+                        .foregroundColor(p.ctaFg)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ctaBg))
+                    }
+                    .buttonStyle(GrokPressStyle(scale: 0.97))
+                }
+
+                Button {
+                    store.openReleasesPage()
+                } label: {
+                    Text("Releases")
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundColor(p.ink2)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.surface2.opacity(0.85)))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.hairline, lineWidth: 0.75))
+                }
+                .buttonStyle(GrokPressStyle(scale: 0.96))
+            }
+        }
+        .padding(14)
+        .grokPanel(cornerRadius: 18, fill: p.surface1.opacity(p.isDark ? 0.90 : 0.96), shadow: 9)
+    }
+
+    private var updateStatusText: String {
+        switch store.updateState {
+        case .idle:
+            return "当前 v\(AppVersion.current) · 从 GitHub Releases 检查更新"
+        case .checking:
+            return "正在连接 GitHub Releases 检查新版本..."
+        case .upToDate(let current, let latest):
+            return "当前已是最新版本 v\(current)（远端 \(latest)）"
+        case .available(let rel):
+            return "发现新版本 \(rel.tag)（发布于 \(rel.publishedAt.isEmpty ? "最近" : rel.publishedAt)）"
+        case .installing(let msg):
+            return msg
+        case .failed(let err):
+            return "检查失败：\(err)"
         }
     }
 }

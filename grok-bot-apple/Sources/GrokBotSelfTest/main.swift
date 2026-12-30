@@ -126,7 +126,18 @@ struct GrokBotSelfTest {
                 "runs=\(synced.runs.count), approvals=\(synced.approvals.count), quotas=\(synced.quotas.count)"
             )
 
-            print("\nAPPLE E2E SUMMARY: 7/7 PASSED")
+            // 8. SemVer Comparison & GitHub Releases Checker
+            let semverOk = AppUpdateManager.isNewerVersion(remote: "v1.1.0", current: "1.0.0")
+                && AppUpdateManager.isNewerVersion(remote: "1.0.1", current: "1.0.0")
+                && !AppUpdateManager.isNewerVersion(remote: "v1.0.0", current: "1.0.0")
+                && !AppUpdateManager.isNewerVersion(remote: "0.9.9", current: "1.0.0")
+            try assertCheck(
+                semverOk,
+                "AP-08", "GitHub Releases SemVer 版本比较校验",
+                "current=\(AppVersion.current), repo=\(AppVersion.githubRepo)"
+            )
+
+            print("\nAPPLE E2E SUMMARY: 8/8 PASSED")
         } catch {
             fputs("SELF-TEST FAILED: \(error.localizedDescription)\n", stderr)
             exit(1)

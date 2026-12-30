@@ -1,0 +1,196 @@
+name: Release Grok Bot (Android + macOS + PC Gateway)
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
+      version_code: ${{ steps.ver.outputs.version_code }}
+    steps:
+      - id: ver
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
+          MAJOR="${MAJOR:-1}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+          VCODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VCODE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release: tag=${TAG}, version=${VERSION}, versionCode=${VCODE}"
+
+  build-android:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 9.8.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.8.2
+
+      - name: Decode Release Keystore (optional)
+        if: env.ANDROID_KEYSTORE_B64 != ''
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > grok-bot-android/release.keystore
+
+      - name: Build Android APK
+        working-directory: grok-bot-android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease \
+            -PappCompileSdk=35 \
+            -PappVersionName="${{ needs.meta.outputs.version }}" \
+            -PappVersionCode="${{ needs.meta.outputs.version_code }}" \
+            --no-daemon
+
+          APK_SRC="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          cp "$APK_SRC" "../grok-bot-android-${{ needs.meta.outputs.tag }}.apk"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: grok-bot-android-${{ needs.meta.outputs.tag }}.apk
+
+  build-macos:
+    needs: meta
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stamp Info.plist version
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ needs.meta.outputs.version }}" grok-bot-apple/Resources/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ needs.meta.outputs.version_code }}" grok-bot-apple/Resources/Info.plist
+
+      - name: Build macOS Universal Release App
+        working-directory: grok-bot-apple
+        run: |
+          chmod +x build-macos-app.sh
+          ./build-macos-app.sh
+          ditto -c -k --sequesterRsrc --keepParent "dist/Grok Bot.app" "../Grok-Bot-macOS-${{ needs.meta.outputs.tag }}.zip"
+
+      - name: Upload macOS App artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: Grok-Bot-macOS-${{ needs.meta.outputs.tag }}.zip
+
+  build-gateway:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package PC Agent Gateway
+        run: |
+          tar -czf "grok-bot-gateway-${{ needs.meta.outputs.tag }}.tar.gz" \
+            -C pc-gateway server.mjs public install.sh uninstall.sh pi-mobile-bridge.ts README.md
+
+      - name: Upload Gateway artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-gateway
+          path: grok-bot-gateway-${{ needs.meta.outputs.tag }}.tar.gz
+
+  publish-release:
+    needs: [meta, build-android, build-macos, build-gateway]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate latest.json & SHA256SUMS
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          VERSION_CODE: ${{ needs.meta.outputs.version_code }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG;
+            const repo = process.env.REPO;
+            const base = `https://github.com/${repo}/releases/download/${tag}`;
+            const apk = `grok-bot-android-${tag}.apk`;
+            const mac = `Grok-Bot-macOS-${tag}.zip`;
+            const gw = `grok-bot-gateway-${tag}.tar.gz`;
+            const manifest = {
+              tag,
+              version: process.env.VERSION,
+              versionCode: Number(process.env.VERSION_CODE),
+              publishedAt: new Date().toISOString(),
+              releaseUrl: `https://github.com/${repo}/releases/tag/${tag}`,
+              assets: {
+                androidApk: `${base}/${apk}`,
+                macOSZip: `${base}/${mac}`,
+                gatewayTarball: `${base}/${gw}`
+              }
+            };
+            fs.writeFileSync("latest.json", JSON.stringify(manifest, null, 2));
+          '
+          ls -lh
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          NOTES="## Grok Bot ${TAG}
+
+          ### 下载安装包
+          - **Android (APK)**：下载 \`grok-bot-android-${TAG}.apk\` 直接安装或 App 内一键更新
+          - **macOS (Universal SwiftUI App)**：下载 \`Grok-Bot-macOS-${TAG}.zip\` 解压拖入应用程序，或 App 内「设置 → 协议与版本信息 → 检查更新」一键替换重启
+          - **PC Agent Gateway**：终端执行 \`grok-gateway upgrade\` 即可无感升级后台服务
+
+          ### 校验与元数据
+          - 附带 \`latest.json\` 与 \`SHA256SUMS.txt\`"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --title "Grok Bot ${TAG}" --notes "$NOTES"
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Grok Bot ${TAG}" \
+              --notes "$NOTES" \
+              --latest
+          fi
