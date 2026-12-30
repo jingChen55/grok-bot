@@ -453,11 +453,17 @@ public final class GrokBotStore: ObservableObject {
         }
     }
 
-    public func addCustomWorkspace(path: String, name: String? = nil) async {
+    @discardableResult
+    public func addCustomWorkspace(
+        path: String,
+        name: String? = nil,
+        createIfMissing: Bool = false,
+        initGit: Bool = false
+    ) async -> PcWorkspace? {
         let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedPath.isEmpty else {
-            showToast("请输入文件夹路径")
-            return
+            showToast("请输入文件夹名称或路径")
+            return nil
         }
         let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedName = (trimmedName?.isEmpty == false) ? trimmedName : nil
@@ -465,26 +471,32 @@ public final class GrokBotStore: ObservableObject {
         if connectionConfig.useMockGateway {
             let displayName = resolvedName ?? (trimmedPath as NSString).lastPathComponent
             let suffix = UUID().uuidString.prefix(8).lowercased()
+            let fullPath = (trimmedPath.hasPrefix("/") || trimmedPath.hasPrefix("~"))
+                ? trimmedPath
+                : "~/code/\(trimmedPath)"
             let workspace = PcWorkspace(
                 id: "ws-custom-mock-\(suffix)",
                 computerId: selectedComputerId,
                 name: displayName,
-                path: trimmedPath,
-                gitBranch: "local",
+                path: fullPath,
+                gitBranch: initGit ? "main" : "local",
                 paneRef: "herdr:p_\(String(suffix.prefix(4)))",
                 isCustom: true
             )
-            workspaces.append(workspace)
-            showToast("已添加自定义目录：\(displayName)")
+            workspaces.insert(workspace, at: 0)
+            markWorkspaceUsed(workspace.id)
+            showToast(createIfMissing ? "已新建工作区：\(displayName)" : "已添加自定义目录：\(displayName)")
             scheduleSave()
-            return
+            return workspace
         }
 
         do {
             let response = try await client.addWorkspace(
                 config: connectionConfig,
                 path: trimmedPath,
-                name: resolvedName
+                name: resolvedName,
+                createIfMissing: createIfMissing,
+                initGit: initGit
             )
             if let updated = response.workspaces {
                 workspaces = updated
@@ -495,14 +507,19 @@ public final class GrokBotStore: ObservableObject {
                     workspaces.insert(workspace, at: 0)
                 }
             }
+            if let created = response.workspace {
+                markWorkspaceUsed(created.id)
+            }
             let addedName = response.workspace?.name
                 ?? resolvedName
                 ?? (trimmedPath as NSString).lastPathComponent
             pcOnline = true
-            showToast("已添加自定义目录：\(addedName)")
+            showToast(createIfMissing ? "已新建工作区文件夹：\(addedName)" : "已添加自定义目录：\(addedName)")
             scheduleSave()
+            return response.workspace
         } catch {
-            showToast("添加工作区失败：\(error.localizedDescription)")
+            showToast("\(createIfMissing ? "新建" : "添加")工作区失败：\(error.localizedDescription)")
+            return nil
         }
     }
 

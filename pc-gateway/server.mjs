@@ -1508,19 +1508,45 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/v1/workspaces") {
       const body = await readJsonBody(req);
       const rawPath = typeof body.path === "string" ? body.path.trim() : "";
+      const createIfMissing = Boolean(body.createIfMissing);
+      const initGit = Boolean(body.initGit);
       if (!rawPath) {
-        return sendJson(res, 400, { error: "请输入要添加的文件夹路径" });
+        return sendJson(res, 400, { error: "请输入文件夹名称或完整路径" });
       }
-      const resolved = path.resolve(expandHomePath(rawPath));
+
+      // Allow short folder names like "my-app" to resolve directly under CODE_ROOT when creating
+      let resolved;
+      if (rawPath.startsWith("~") || path.isAbsolute(rawPath)) {
+        resolved = path.resolve(expandHomePath(rawPath));
+      } else {
+        const safeRel = rawPath.replace(/^\/+/, "");
+        const candidate = path.resolve(CODE_ROOT, safeRel);
+        if (!candidate.startsWith(path.resolve(CODE_ROOT) + path.sep) && candidate !== path.resolve(CODE_ROOT)) {
+          return sendJson(res, 400, { error: "非法目录路径，请使用合法文件夹名或绝对路径" });
+        }
+        resolved = candidate;
+      }
+
       let exists = false;
       try {
         exists = fs.existsSync(resolved);
       } catch {
         exists = false;
       }
+
+      let createdNewDir = false;
       if (!exists) {
-        return sendJson(res, 400, { error: `文件夹不存在：${resolved}` });
+        if (!createIfMissing) {
+          return sendJson(res, 400, { error: `文件夹不存在：${resolved}` });
+        }
+        try {
+          fs.mkdirSync(resolved, { recursive: true });
+          createdNewDir = true;
+        } catch (err) {
+          return sendJson(res, 500, { error: `创建文件夹失败：${err.message}` });
+        }
       }
+
       let isDirectory = false;
       try {
         isDirectory = fs.statSync(resolved).isDirectory();
@@ -1529,6 +1555,19 @@ const server = http.createServer(async (req, res) => {
       }
       if (!isDirectory) {
         return sendJson(res, 400, { error: `该路径不是文件夹：${resolved}` });
+      }
+
+      if (initGit && !fs.existsSync(path.join(resolved, ".git"))) {
+        try {
+          execFileSync("git", ["-C", resolved, "init", "-q"], {
+            encoding: "utf8",
+            timeout: 4000,
+            env: CHILD_ENV,
+            stdio: ["ignore", "pipe", "pipe"],
+          });
+        } catch (err) {
+          logWarn(`git init 跳过 (${resolved}): ${err.message}`);
+        }
       }
 
       const key = normalizePathKey(resolved);
@@ -1547,9 +1586,10 @@ const server = http.createServer(async (req, res) => {
       const workspace =
         discovery.workspaces.find((w) => w.isCustom && normalizePathKey(w.path) === key) ||
         discovery.workspaces.find((w) => normalizePathKey(w.path) === key);
-      logInfo(`已添加自定义工作区: ${finalName} (${resolved})`);
+      logInfo(`${createdNewDir ? "已新建并添加" : "已添加"}工作区: ${finalName} (${resolved})`);
       return sendJson(res, 200, {
         ok: true,
+        created: createdNewDir,
         workspace,
         workspaces: discovery.workspaces,
       });

@@ -171,13 +171,19 @@ public actor LivePcGatewayClient {
     public func addWorkspace(
         config: ConnectionConfig,
         path: String,
-        name: String? = nil
+        name: String? = nil,
+        createIfMissing: Bool = false,
+        initGit: Bool = false
     ) async throws -> PcWorkspaceMutationResponse {
         struct Payload: Encodable {
             let path: String
             let name: String?
+            let createIfMissing: Bool
+            let initGit: Bool
         }
-        let data = try encoder.encode(Payload(path: path, name: name))
+        let data = try encoder.encode(
+            Payload(path: path, name: name, createIfMissing: createIfMissing, initGit: initGit)
+        )
         return try await requestJSON(path: "/v1/workspaces", method: "POST", config: config, body: data)
     }
 

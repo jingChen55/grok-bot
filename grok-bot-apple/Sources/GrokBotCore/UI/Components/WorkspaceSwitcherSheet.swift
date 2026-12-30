@@ -29,6 +29,8 @@ struct WorkspaceSwitcherSheet: View {
 
     @StateObject private var searchQuery = LocalValue("")
     @StateObject private var showAddBar = LocalValue(false)
+    @StateObject private var createNewFolderMode = LocalValue(true)
+    @StateObject private var initGitRepo = LocalValue(true)
     @StateObject private var pathInput = LocalValue("")
     @StateObject private var isAdding = LocalValue(false)
     @StateObject private var showFolderImporter = LocalValue(false)
@@ -176,11 +178,11 @@ struct WorkspaceSwitcherSheet: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "folder.badge.plus")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(p.cyan)
-                    Text("添加自定义目录")
+                    Text("新建 / 关联工作区文件夹")
                         .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(p.ink2)
+                        .foregroundColor(p.ink1)
                     Spacer()
                     Image(systemName: showAddBar.value ? "chevron.up" : "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
@@ -191,26 +193,40 @@ struct WorkspaceSwitcherSheet: View {
                 .padding(.vertical, 9)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(p.surface1.opacity(p.isDark ? 0.46 : 0.58))
+                        .fill(p.surface1.opacity(p.isDark ? 0.56 : 0.68))
                         .overlay(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(p.hairline, lineWidth: 0.8)
+                                .strokeBorder(showAddBar.value ? p.cyan.opacity(0.35) : p.hairline, lineWidth: 0.8)
                         )
                 )
             }
             .buttonStyle(GrokPressStyle(scale: 0.995, opacity: 0.85))
 
             if showAddBar.value {
-                VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        addModeTab(title: "新建文件夹", icon: "folder.badge.plus", active: createNewFolderMode.value) {
+                            createNewFolderMode.value = true
+                        }
+                        addModeTab(title: "关联已有目录", icon: "link", active: !createNewFolderMode.value) {
+                            createNewFolderMode.value = false
+                        }
+                    }
+
                     HStack(spacing: 8) {
-                        Image(systemName: "folder")
+                        Image(systemName: createNewFolderMode.value ? "folder.badge.plus" : "folder")
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(p.ink3)
-                        TextField("~/Projects/my-app 或 /Users/...", text: $pathInput.value)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12.5, design: .monospaced))
-                            .foregroundColor(p.ink1)
-                            .onSubmit { submitCustomPath() }
+                            .foregroundColor(createNewFolderMode.value ? p.cyan : p.ink3)
+                        TextField(
+                            createNewFolderMode.value
+                                ? "输入新文件夹名（如 my-app，默认建在 ~/code/）或完整路径"
+                                : "~/Projects/my-app 或 /Users/...",
+                            text: $pathInput.value
+                        )
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .foregroundColor(p.ink1)
+                        .onSubmit { submitCustomPath() }
                         if !pathInput.value.isEmpty {
                             Button {
                                 pathInput.value = ""
@@ -233,6 +249,21 @@ struct WorkspaceSwitcherSheet: View {
                             )
                     )
 
+                    if createNewFolderMode.value {
+                        HStack(spacing: 8) {
+                            Text("初始化 Git 仓库 (git init)")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundColor(p.ink2)
+                            Spacer()
+                            Toggle("", isOn: $initGitRepo.value)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .tint(p.cyan)
+                        }
+                        .padding(.horizontal, 2)
+                    }
+
                     HStack(spacing: 8) {
                         Button {
                             submitCustomPath()
@@ -242,10 +273,10 @@ struct WorkspaceSwitcherSheet: View {
                                     ProgressView()
                                         .controlSize(.mini)
                                 } else {
-                                    Image(systemName: "plus")
+                                    Image(systemName: createNewFolderMode.value ? "folder.badge.plus" : "plus")
                                         .font(.system(size: 10.5, weight: .bold))
                                 }
-                                Text("添加")
+                                Text(createNewFolderMode.value ? "创建并切换" : "添加")
                                     .font(.system(size: 12, weight: .semibold))
                             }
                             .foregroundColor(p.ctaFg)
@@ -258,26 +289,28 @@ struct WorkspaceSwitcherSheet: View {
                         .opacity(isAdding.value || pathInput.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
 
                         #if os(macOS)
-                        Button {
-                            showFolderImporter.value = true
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "folder")
-                                    .font(.system(size: 11, weight: .semibold))
-                                Text("选择文件夹")
-                                    .font(.system(size: 12, weight: .semibold))
+                        if !createNewFolderMode.value {
+                            Button {
+                                showFolderImporter.value = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "folder")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text("选择文件夹")
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
+                                .foregroundColor(p.ink1)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7.5)
+                                .grokGlassCapsule(fill: p.surface2, border: p.hairlineStrong)
                             }
-                            .foregroundColor(p.ink1)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7.5)
-                            .grokGlassCapsule(fill: p.surface2, border: p.hairlineStrong)
+                            .buttonStyle(GrokPressStyle(scale: 0.95))
+                            .disabled(isAdding.value)
                         }
-                        .buttonStyle(GrokPressStyle(scale: 0.95))
-                        .disabled(isAdding.value)
                         #endif
 
                         Spacer(minLength: 0)
-                        Text("支持 ~ 与绝对路径")
+                        Text(createNewFolderMode.value ? "短名称自动建在 ~/code/" : "支持 ~ 与绝对路径")
                             .font(.system(size: 10.5))
                             .foregroundColor(p.ink3)
                             .lineLimit(1)
@@ -286,6 +319,29 @@ struct WorkspaceSwitcherSheet: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+    }
+
+    private func addModeTab(title: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+            }
+            .foregroundColor(active ? p.cyan : p.ink3)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6.5)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(active ? p.cyanSoft : p.surface2.opacity(0.45))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(active ? p.cyan.opacity(0.32) : p.hairline, lineWidth: 0.75)
+                    )
+            )
+        }
+        .buttonStyle(GrokPressStyle(scale: 0.97))
     }
 
     private var workspaceList: some View {
@@ -536,13 +592,21 @@ struct WorkspaceSwitcherSheet: View {
     private func submitCustomPath() {
         let raw = pathInput.value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty, !isAdding.value else { return }
-        let before = store.workspaces
+        let createNew = createNewFolderMode.value
+        let withGit = createNew && initGitRepo.value
         isAdding.value = true
         Task { @MainActor in
-            await store.addCustomWorkspace(path: raw)
+            let created = await store.addCustomWorkspace(
+                path: raw,
+                createIfMissing: createNew,
+                initGit: withGit
+            )
             isAdding.value = false
-            if store.workspaces != before {
+            if let ws = created {
                 pathInput.value = ""
+                if createNew {
+                    select(ws)
+                }
             }
         }
     }
