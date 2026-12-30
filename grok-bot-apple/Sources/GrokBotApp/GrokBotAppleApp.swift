@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(GrokBotCore)
 import GrokBotCore
+#endif
 
 @main
 struct GrokBotAppleApp: App {

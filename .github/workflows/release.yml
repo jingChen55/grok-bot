@@ -109,6 +109,48 @@ jobs:
           name: macos-app
           path: Grok-Bot-macOS-${{ needs.meta.outputs.tag }}.zip
 
+  build-ios:
+    needs: meta
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project and build unsigned iOS/iPadOS .ipa
+        working-directory: grok-bot-apple
+        run: |
+          xcodegen generate
+          xcodebuild \
+            -project GrokBotApple.xcodeproj \
+            -scheme GrokBotIOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION="${{ needs.meta.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ needs.meta.outputs.version_code }}" \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          APP_PATH="build/Build/Products/Release-iphoneos/Grok Bot.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          (cd build && zip -qry "../../Grok-Bot-iOS-${{ needs.meta.outputs.tag }}.ipa" Payload)
+          ls -lh "../Grok-Bot-iOS-${{ needs.meta.outputs.tag }}.ipa"
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: Grok-Bot-iOS-${{ needs.meta.outputs.tag }}.ipa
+
   build-gateway:
     needs: meta
     runs-on: ubuntu-latest
@@ -127,7 +169,7 @@ jobs:
           path: grok-bot-gateway-${{ needs.meta.outputs.tag }}.tar.gz
 
   publish-release:
-    needs: [meta, build-android, build-macos, build-gateway]
+    needs: [meta, build-android, build-macos, build-ios, build-gateway]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -153,6 +195,7 @@ jobs:
             const base = `https://github.com/${repo}/releases/download/${tag}`;
             const apk = `grok-bot-android-${tag}.apk`;
             const mac = `Grok-Bot-macOS-${tag}.zip`;
+            const ipa = `Grok-Bot-iOS-${tag}.ipa`;
             const gw = `grok-bot-gateway-${tag}.tar.gz`;
             const manifest = {
               tag,
@@ -163,6 +206,7 @@ jobs:
               assets: {
                 androidApk: `${base}/${apk}`,
                 macOSZip: `${base}/${mac}`,
+                iOSIpa: `${base}/${ipa}`,
                 gatewayTarball: `${base}/${gw}`
               }
             };
@@ -179,6 +223,7 @@ jobs:
 
           ### 下载安装包
           - **Android (APK)**：下载 \`grok-bot-android-${TAG}.apk\` 直接安装或 App 内一键更新
+          - **iPhone / iPad (IPA)**：下载 \`Grok-Bot-iOS-${TAG}.ipa\`，用 Sideloadly / AltStore / 爱思助手签名装入设备
           - **macOS (Universal SwiftUI App)**：下载 \`Grok-Bot-macOS-${TAG}.zip\` 解压拖入应用程序，或 App 内「设置 → 协议与版本信息 → 检查更新」一键替换重启
           - **PC Agent Gateway**：终端执行 \`grok-gateway upgrade\` 即可无感升级后台服务
 
