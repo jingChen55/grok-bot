@@ -115,6 +115,26 @@ public struct GrokPalette: Sendable {
         }
     }
 
+    public var specular: Color {
+        isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.96)
+    }
+
+    public var innerHighlight: Color {
+        isDark ? Color.white.opacity(0.055) : Color.white.opacity(0.42)
+    }
+
+    public var cardShadow: Color {
+        isDark ? Color.black.opacity(0.42) : Color.black.opacity(0.08)
+    }
+
+    public var floatingShadow: Color {
+        isDark ? Color.black.opacity(0.58) : Color.black.opacity(0.16)
+    }
+
+    public var mutedSurface: Color {
+        surface2.opacity(isDark ? 0.72 : 0.86)
+    }
+
     public static let oled = GrokPalette(
         isDark: true,
         bg: Color(argb: 0xFF000000),
