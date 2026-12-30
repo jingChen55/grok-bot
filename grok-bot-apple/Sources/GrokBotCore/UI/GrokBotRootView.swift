@@ -12,41 +12,37 @@ public struct GrokBotRootView: View {
         ZStack(alignment: .top) {
             GrokAmbientBackground()
 
-            VStack(spacing: 0) {
-                Group {
-                    switch store.activeTab {
-                    case .chat:
-                        if store.inChatDetail {
-                            ChatDetailView(store: store)
-                        } else {
-                            ConversationsHubView(store: store)
-                        }
-                    case .pulse:
-                        PulseView(store: store)
-                    case .approvals:
-                        ApprovalCenterView(store: store)
-                    case .aurora:
-                        AuroraView(store: store)
-                    case .settings:
-                        SettingsView(store: store)
-                    case .voice:
-                        VoiceCallView(store: store)
+            Group {
+                switch store.activeTab {
+                case .chat:
+                    if store.inChatDetail {
+                        ChatDetailView(store: store)
+                    } else {
+                        ConversationsHubView(store: store)
                     }
+                case .pulse:
+                    PulseView(store: store)
+                case .approvals:
+                    ApprovalCenterView(store: store)
+                case .aurora:
+                    AuroraView(store: store)
+                case .settings:
+                    SettingsView(store: store)
+                case .voice:
+                    VoiceCallView(store: store)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.bottom, store.showBottomTabs ? 88 : 0)
             }
-
-            if store.showBottomTabs {
-                VStack {
-                    Spacer()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if store.showBottomTabs {
                     floatingTabBar(p)
                         .padding(.horizontal, 22)
+                        .padding(.top, 6)
                         .padding(.bottom, 10)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .animation(.spring(response: 0.38, dampingFraction: 0.84), value: store.showBottomTabs)
             }
+            .animation(.spring(response: 0.34, dampingFraction: 0.84), value: store.showBottomTabs)
 
             if let toast = store.bannerToast {
                 HStack(spacing: 7) {
@@ -75,9 +71,8 @@ public struct GrokBotRootView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 9) {
                     Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(p.ember)
-                        .grokIconTile(tint: p.ember, size: 28, radius: 8)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("PC 端工具执行授权")
                             .font(.system(size: 16, weight: .bold))
@@ -194,9 +189,8 @@ public struct GrokBotRootView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(p.cyan)
-                        .grokIconTile(tint: p.cyan, size: 28, radius: 8)
                     Text("导出极简情报卡")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(p.ink1)
@@ -299,20 +293,20 @@ public struct GrokBotRootView: View {
 
     @ViewBuilder
     private func floatingTabBar(_ p: GrokPalette) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(AppTab.bottomTabs) { tab in
                 let selected = store.activeTab == tab
                 Button {
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
                         store.selectTab(tab)
                     }
                 } label: {
-                    VStack(spacing: 3.5) {
+                    VStack(spacing: 3) {
                         ZStack(alignment: .topTrailing) {
                             Image(systemName: selected ? tab.activeIconName : tab.iconName)
-                                .font(.system(size: 16.5, weight: selected ? .semibold : .regular))
+                                .font(.system(size: 17, weight: selected ? .semibold : .regular))
                                 .foregroundColor(selected ? p.cyan : p.ink3)
-                                .frame(width: 26, height: 21)
+                                .frame(width: 26, height: 20)
 
                             if tab == .approvals && store.pendingApprovalCount > 0 {
                                 Text("\(store.pendingApprovalCount)")
@@ -321,35 +315,25 @@ public struct GrokBotRootView: View {
                                     .padding(.horizontal, 4.5)
                                     .padding(.vertical, 1)
                                     .background(Capsule().fill(p.ember))
-                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6))
                                     .offset(x: 8, y: -4)
                             }
                         }
                         Text(tab.label)
-                            .font(.system(size: 9.5, weight: selected ? .semibold : .regular))
+                            .font(.system(size: 9.5, weight: selected ? .semibold : .medium))
                             .foregroundColor(selected ? p.ink1 : p.ink3)
+                        Circle()
+                            .fill(selected ? p.cyan : Color.clear)
+                            .frame(width: 4, height: 4)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(
-                        Group {
-                            if selected {
-                                Capsule()
-                                    .fill(p.cyan.opacity(p.isDark ? 0.13 : 0.09))
-                                    .overlay(
-                                        Capsule().strokeBorder(p.cyan.opacity(0.18), lineWidth: 0.75)
-                                    )
-                            }
-                        }
-                    )
+                    .padding(.vertical, 6)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(GrokPressStyle(scale: 0.93))
-                .animation(.spring(response: 0.34, dampingFraction: 0.8), value: store.activeTab)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
         .grokFloatingBar()
     }
 }

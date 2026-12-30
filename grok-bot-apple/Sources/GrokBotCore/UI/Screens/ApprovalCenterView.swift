@@ -130,9 +130,9 @@ public struct ApprovalCenterView: View {
     private func statTile(icon: String, label: String, value: String, tint: Color) -> some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(tint)
-                .grokIconTile(tint: tint, size: 26, radius: 8)
+                .frame(width: 20)
             VStack(alignment: .leading, spacing: 0) {
                 Text(value)
                     .font(.system(size: 15, weight: .bold, design: .monospaced))
@@ -189,9 +189,9 @@ public struct ApprovalCenterView: View {
     private func emptyCard(icon: String, tint: Color, title: String, detail: String) -> some View {
         HStack(spacing: 11) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(tint)
-                .grokIconTile(tint: tint, size: 34, radius: 10)
+                .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
@@ -219,9 +219,9 @@ public struct ApprovalCardView: View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 9) {
                 Image(systemName: request.riskLevel == .HIGH ? "exclamationmark.shield.fill" : "shield.lefthalf.filled")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(riskColor)
-                    .grokIconTile(tint: riskColor, size: 32, radius: 10)
+                    .frame(width: 24)
                 VStack(alignment: .leading, spacing: 1.5) {
                     HStack(spacing: 6) {
                         Text(request.agentName)

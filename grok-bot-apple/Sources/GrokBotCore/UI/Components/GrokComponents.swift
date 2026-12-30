@@ -596,7 +596,7 @@ public struct RichMarkdownView: View {
 
                 case .paragraph(_, let content):
                     inlineText(content)
-                        .font(.system(size: 14.5))
+                        .font(.system(size: 15))
                         .foregroundColor(p.ink1)
                         .lineSpacing(5.5)
 
@@ -607,7 +607,7 @@ public struct RichMarkdownView: View {
                             .frame(width: 5, height: 5)
                             .padding(.top, 8)
                         inlineText(content)
-                            .font(.system(size: 14))
+                            .font(.system(size: 14.5))
                             .foregroundColor(p.ink1)
                             .lineSpacing(5)
                     }
@@ -616,11 +616,11 @@ public struct RichMarkdownView: View {
                 case .numbered(_, let idx, let content):
                     HStack(alignment: .top, spacing: 7) {
                         Text(idx)
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
                             .foregroundColor(p.cyan)
                             .frame(minWidth: 22, alignment: .trailing)
                         inlineText(content)
-                            .font(.system(size: 14))
+                            .font(.system(size: 14.5))
                             .foregroundColor(p.ink1)
                             .lineSpacing(5)
                     }

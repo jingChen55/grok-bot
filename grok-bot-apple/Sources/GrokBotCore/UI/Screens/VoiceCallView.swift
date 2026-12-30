@@ -103,9 +103,9 @@ public struct VoiceCallView: View {
             }
             HStack(spacing: 9) {
                 Image(systemName: "viewfinder")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(p.cyan)
-                    .grokIconTile(tint: p.cyan, size: 28, radius: 8)
+                    .frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("PC 屏幕 · 代码报错识别")
                         .font(.system(size: 12, weight: .semibold))

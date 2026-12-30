@@ -13,19 +13,19 @@ struct GrokAmbientBackground: View {
             GeometryReader { geo in
                 ZStack {
                     RadialGradient(
-                        colors: [primary.opacity(p.isDark ? 0.14 : 0.075), .clear],
+                        colors: [primary.opacity(p.isDark ? 0.085 : 0.025), .clear],
                         center: .topLeading,
                         startRadius: 0,
-                        endRadius: max(geo.size.width * 0.95, 280)
+                        endRadius: max(geo.size.width * 0.9, 260)
                     )
                     RadialGradient(
-                        colors: [secondaryColor.opacity(p.isDark ? 0.09 : 0.05), .clear],
+                        colors: [secondaryColor.opacity(p.isDark ? 0.055 : 0.015), .clear],
                         center: .bottomTrailing,
                         startRadius: 0,
-                        endRadius: max(geo.size.width * 0.88, 240)
+                        endRadius: max(geo.size.width * 0.85, 220)
                     )
                     LinearGradient(
-                        colors: [p.innerHighlight.opacity(p.isDark ? 0.45 : 0.8), .clear, p.bg.opacity(p.isDark ? 0.55 : 0.25)],
+                        colors: [p.innerHighlight.opacity(p.isDark ? 0.25 : 0.35), .clear, p.bg.opacity(p.isDark ? 0.40 : 0.12)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -143,27 +143,22 @@ struct GrokSectionHeader: View {
     var tint: Color?
 
     var body: some View {
-        let accent = tint ?? p.cyan
-        HStack(spacing: 8) {
+        let accent = tint ?? p.ink3
+        HStack(spacing: 6) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundColor(accent)
-                    .grokIconTile(tint: accent, size: 23, radius: 7)
             }
             Text(title)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(p.ink2)
-                .tracking(0.15)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(p.ink3)
+                .tracking(0.3)
             Spacer()
             if let detail {
                 Text(detail)
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundColor(p.ink3)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(p.surface2.opacity(0.72)))
-                    .overlay(Capsule().strokeBorder(p.hairline, lineWidth: 0.75))
             }
         }
     }
@@ -203,7 +198,7 @@ private struct GrokPanelModifier: ViewModifier {
             .overlay {
                 shape.strokeBorder(
                     LinearGradient(colors: edgeColors, startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 1
+                    lineWidth: 0.75
                 )
             }
     }
@@ -247,18 +242,18 @@ private struct GrokFloatingBarModifier: ViewModifier {
             .background {
                 Capsule()
                     .fill(.ultraThinMaterial)
-                    .overlay(Capsule().fill(p.surface1.opacity(p.isDark ? 0.76 : 0.82)))
+                    .overlay(Capsule().fill(p.surface1.opacity(p.isDark ? 0.80 : 0.88)))
                     .overlay(
                         Capsule().strokeBorder(
                             LinearGradient(
-                                colors: [p.specular, p.hairlineStrong, p.hairline.opacity(0.7)],
+                                colors: [p.specular, p.hairlineStrong, p.hairline.opacity(0.65)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
-                            lineWidth: 1
+                            lineWidth: 0.85
                         )
                     )
-                    .shadow(color: p.floatingShadow, radius: 26, x: 0, y: 12)
+                    .shadow(color: p.floatingShadow, radius: 18, x: 0, y: 8)
             }
     }
 }
@@ -291,10 +286,10 @@ private struct GrokIconTileModifier: ViewModifier {
 
 extension View {
     func grokPanel(
-        cornerRadius: CGFloat = 20,
+        cornerRadius: CGFloat = 18,
         fill: Color? = nil,
         border: Color? = nil,
-        shadow: CGFloat = 14
+        shadow: CGFloat = 7
     ) -> some View {
         modifier(GrokPanelModifier(cornerRadius: cornerRadius, fill: fill, border: border, shadow: shadow))
     }

@@ -186,14 +186,14 @@ private struct SettingsListHubView: View {
         VStack(spacing: 0) {
             if divider {
                 GrokHairline()
-                    .padding(.leading, 57)
+                    .padding(.leading, 50)
             }
             Button(action: action) {
-                HStack(spacing: 11) {
+                HStack(spacing: 12) {
                     Image(systemName: icon)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(tint)
-                        .grokIconTile(tint: tint, size: 30, radius: 9)
+                        .frame(width: 24, alignment: .center)
                     Text(title)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(p.ink1)
@@ -202,10 +202,10 @@ private struct SettingsListHubView: View {
                     trailing()
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundColor(p.ink3.opacity(0.8))
+                        .foregroundColor(p.ink3.opacity(0.65))
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.vertical, 13)
                 .contentShape(Rectangle())
             }
             .buttonStyle(GrokPressStyle(scale: 0.99, opacity: 0.72))
@@ -223,12 +223,12 @@ private struct SettingsSubpageView: View {
             HStack(spacing: 10) {
                 Button { store.settingsSubpage = nil } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(p.ink1)
-                        .frame(width: 36, height: 36)
-                        .grokGlassCapsule(fill: p.surface2)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(GrokPressStyle(scale: 0.92))
+                .buttonStyle(GrokPressStyle(scale: 0.90))
 
                 VStack(alignment: .leading, spacing: 1.5) {
                     Text(subpage.title)
@@ -288,9 +288,9 @@ private struct SettingsSubpageView: View {
                         Button { store.selectComputer(c.id) } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: "desktopcomputer")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: 16, weight: .semibold))
                                     .foregroundColor(sel ? p.cyan : p.ink3)
-                                    .grokIconTile(tint: sel ? p.cyan : p.ink3, size: 30, radius: 9)
+                                    .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(c.name)
                                         .font(.system(size: 13.5, weight: .semibold))
@@ -417,9 +417,8 @@ private struct SettingsSubpageView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "network")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(p.emerald)
-                    .grokIconTile(tint: p.emerald, size: 34, radius: 10)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("PC Gateway 接入")
                         .font(.system(size: 15, weight: .bold))
@@ -470,9 +469,9 @@ private struct SettingsSubpageView: View {
 
             HStack(spacing: 10) {
                 Image(systemName: "shippingbox.fill")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(p.violet)
-                    .grokIconTile(tint: p.violet, size: 30, radius: 9)
+                    .frame(width: 22)
                 Toggle(isOn: Binding(
                     get: { store.connectionConfig.useMockGateway },
                     set: { store.connectionConfig.useMockGateway = $0; store.scheduleSave() }
@@ -618,9 +617,9 @@ private struct SettingsSubpageView: View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "brain.head.profile")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(p.violet)
-                    .grokIconTile(tint: p.violet, size: 34, radius: 10)
+                    .frame(width: 24)
                 Toggle(isOn: $store.memoryEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("启用跨会话长期记忆")
@@ -655,9 +654,9 @@ private struct SettingsSubpageView: View {
                         ForEach(store.memories) { mem in
                             HStack(spacing: 9) {
                                 Image(systemName: "quote.bubble")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 14, weight: .semibold))
                                     .foregroundColor(p.violet)
-                                    .grokIconTile(tint: p.violet, size: 28, radius: 8)
+                                    .frame(width: 20)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(mem.text)
                                         .font(.system(size: 12.5))
@@ -702,9 +701,9 @@ private struct SettingsSubpageView: View {
                 Toggle(isOn: $store.requireApprovalForHighRisk) {
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.shield.fill")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundColor(p.ember)
-                            .grokIconTile(tint: p.ember, size: 34, radius: 10)
+                            .frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("高风险命令执行前拦截审批")
                                 .font(.system(size: 13.5, weight: .semibold))
@@ -724,9 +723,9 @@ private struct SettingsSubpageView: View {
                 Toggle(isOn: $store.autoApproveReadOnly) {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundColor(p.emerald)
-                            .grokIconTile(tint: p.emerald, size: 34, radius: 10)
+                            .frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("只读工具调用自动放行")
                                 .font(.system(size: 13.5, weight: .semibold))
@@ -763,19 +762,16 @@ private struct SettingsSubpageView: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [p.cyan.opacity(0.28), p.violet.opacity(0.12), .clear],
+                                colors: [p.cyan.opacity(0.22), p.violet.opacity(0.08), .clear],
                                 center: .center,
                                 startRadius: 4,
-                                endRadius: 44
+                                endRadius: 40
                             )
                         )
-                        .frame(width: 82, height: 82)
+                        .frame(width: 74, height: 74)
                     Image(systemName: "sparkles")
-                        .font(.system(size: 24, weight: .semibold))
+                        .font(.system(size: 28, weight: .semibold))
                         .foregroundColor(p.cyan)
-                        .frame(width: 54, height: 54)
-                        .grokIconTile(tint: p.cyan, size: 54, radius: 17)
-                        .shadow(color: p.cyan.opacity(0.24), radius: 14, y: 5)
                 }
                 Text("GrokBot")
                     .font(.system(size: 19, weight: .bold))
@@ -801,9 +797,9 @@ private struct SettingsSubpageView: View {
                     }
                     HStack(spacing: 10) {
                         Image(systemName: row.2)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundColor(p.cyan)
-                            .grokIconTile(tint: p.cyan, size: 28, radius: 8)
+                            .frame(width: 22)
                         Text(row.0)
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundColor(p.ink2)

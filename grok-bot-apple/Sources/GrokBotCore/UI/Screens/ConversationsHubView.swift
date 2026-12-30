@@ -82,37 +82,34 @@ public struct ConversationsHubView: View {
                 }
             }
             Spacer()
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 Button {
                     store.selectTab(.voice)
                 } label: {
                     Image(systemName: "waveform")
-                        .font(.system(size: 15.5, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(p.violet)
-                        .frame(width: 38, height: 38)
-                        .grokGlassCapsule(fill: p.surface2, shadow: true)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(GrokPressStyle(scale: 0.93))
+                .buttonStyle(GrokPressStyle(scale: 0.90))
 
                 Button {
                     store.startNewChatInProject(store.selectedProjectFilterId)
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Image(systemName: "square.and.pencil")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                         Text("新对话")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                     }
                     .foregroundColor(p.ctaFg)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 8.5)
                     .background(
                         Capsule()
                             .fill(p.ctaBg)
-                            .overlay(
-                                Capsule().strokeBorder(p.specular, lineWidth: 0.75)
-                            )
-                            .shadow(color: p.floatingShadow, radius: 12, y: 5)
+                            .shadow(color: p.floatingShadow.opacity(0.55), radius: 8, y: 3)
                     )
                 }
                 .buttonStyle(GrokPressStyle(scale: 0.95))
@@ -170,7 +167,7 @@ public struct ConversationsHubView: View {
                 .padding(.horizontal, 20)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(spacing: 9) {
                     let allSelected = store.selectedProjectFilterId == nil
                     Button { store.selectedProjectFilterId = nil } label: {
                         projectCard(
@@ -179,19 +176,27 @@ public struct ConversationsHubView: View {
                             icon: "square.stack.3d.up.fill",
                             selected: allSelected
                         )
+                        .background(
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                .fill(allSelected ? p.ctaBg : p.surface1.opacity(p.isDark ? 0.88 : 0.96))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                        .strokeBorder(allSelected ? p.specular : p.hairline, lineWidth: 0.8)
+                                )
+                        )
                     }
                     .buttonStyle(GrokPressStyle(scale: 0.97))
 
                     ForEach(store.workspaces) { ws in
                         let selected = store.selectedProjectFilterId == ws.id
                         let count = store.sessions.filter { $0.workspaceId == ws.id }.count
-                        HStack(spacing: 10) {
+                        HStack(spacing: 6) {
                             Button {
                                 store.selectedProjectFilterId = selected ? nil : ws.id
                             } label: {
                                 projectCard(
                                     title: ws.name,
-                                    subtitle: "\(ws.gitBranch)  ·  \(count)",
+                                    subtitle: "\(ws.gitBranch) · \(count)",
                                     icon: "folder.fill",
                                     selected: selected
                                 )
@@ -202,28 +207,26 @@ public struct ConversationsHubView: View {
                                 store.startNewChatInProject(ws.id)
                             } label: {
                                 Image(systemName: "plus")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(selected ? p.ctaFg : p.cyan)
-                                    .frame(width: 26, height: 26)
-                                    .background(Circle().fill(selected ? p.ctaFg.opacity(0.18) : p.cyan.opacity(0.12)))
-                                    .overlay(Circle().strokeBorder(selected ? p.specular : p.cyan.opacity(0.22), lineWidth: 0.75))
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundColor(selected ? p.ctaFg : p.ink2)
+                                    .frame(width: 24, height: 24)
+                                    .background(Circle().fill(selected ? p.ctaFg.opacity(0.18) : p.surface2.opacity(0.85)))
                             }
                             .buttonStyle(GrokPressStyle(scale: 0.9))
-                            .padding(.trailing, 12)
+                            .padding(.trailing, 10)
                         }
                         .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(selected ? p.ctaBg : p.surface1)
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                .fill(selected ? p.ctaBg : p.surface1.opacity(p.isDark ? 0.88 : 0.96))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .strokeBorder(selected ? p.specular : p.hairline, lineWidth: 0.9)
+                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                        .strokeBorder(selected ? p.specular : p.hairline, lineWidth: 0.8)
                                 )
-                                .shadow(color: p.cardShadow, radius: selected ? 12 : 6, y: 4)
                         )
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 4)
+                .padding(.vertical, 3)
             }
             .padding(.bottom, 16)
         }
@@ -252,9 +255,8 @@ public struct ConversationsHubView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundColor(p.cyan)
-                .grokIconTile(tint: p.cyan, size: 50, radius: 16)
+                .font(.system(size: 28, weight: .medium))
+                .foregroundColor(p.ink3)
             VStack(spacing: 3) {
                 Text("当前筛选下还没有对话")
                     .font(.system(size: 14, weight: .semibold))
@@ -287,12 +289,15 @@ public struct ConversationsHubView: View {
     }
 
     private func sessionList(_ sessions: [ChatSessionSummary]) -> some View {
-        VStack(spacing: 10) {
-            ForEach(sessions) { sess in
+        VStack(spacing: 0) {
+            ForEach(Array(sessions.enumerated()), id: \.element.id) { idx, sess in
+                if idx > 0 {
+                    GrokHairline()
+                        .padding(.leading, 68)
+                }
                 sessionRow(sess)
             }
         }
-        .padding(.horizontal, 20)
     }
 
     @ViewBuilder
@@ -302,10 +307,10 @@ public struct ConversationsHubView: View {
             store.selectSession(sess)
         } label: {
             HStack(alignment: .top, spacing: 12) {
-                GrokAgentAvatar(kind: sess.agentKind, size: 38)
-                    .padding(.top, 1)
+                GrokAgentAvatar(kind: sess.agentKind, size: 36)
+                    .padding(.top, 2)
 
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(sess.title)
                             .font(.system(size: 14.5, weight: .semibold))
@@ -329,25 +334,18 @@ public struct ConversationsHubView: View {
                         .foregroundColor(p.ink2)
                         .lineLimit(1)
 
-                    HStack(spacing: 7) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "folder")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text(sess.workspaceName)
-                                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                .lineLimit(1)
-                        }
-                        .foregroundColor(p.ink3)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2.5)
-                        .background(Capsule().fill(p.surface2.opacity(p.isDark ? 0.7 : 0.9)))
-
+                    HStack(spacing: 6) {
+                        Text(sess.workspaceName)
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundColor(p.ink3)
+                            .lineLimit(1)
+                        Text("·")
+                            .font(.system(size: 10))
+                            .foregroundColor(p.ink3.opacity(0.6))
                         Text(sess.paneRef)
                             .font(.system(size: 10, weight: .medium, design: .monospaced))
                             .foregroundColor(accent)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2.5)
-                            .background(Capsule().fill(accent.opacity(0.10)))
+                            .lineLimit(1)
 
                         if sess.pendingApprovals > 0 {
                             GrokPill(text: "\(sess.pendingApprovals) 待授权", tint: p.ember, icon: "lock.fill")
@@ -355,15 +353,15 @@ public struct ConversationsHubView: View {
                         Spacer(minLength: 2)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(p.ink3.opacity(0.75))
+                            .foregroundColor(p.ink3.opacity(0.55))
                     }
                 }
             }
-            .padding(13)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .grokPanel(cornerRadius: 17, fill: p.surface1.opacity(p.isDark ? 0.90 : 0.94), shadow: 9)
-            .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(GrokPressStyle(scale: 0.982))
+        .buttonStyle(GrokPressStyle(scale: 0.99, opacity: 0.72))
     }
 }

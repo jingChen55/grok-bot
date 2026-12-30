@@ -17,7 +17,7 @@ public struct ChatDetailView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 18) {
+                        LazyVStack(alignment: .leading, spacing: 24) {
                             ForEach(store.messages) { msg in
                                 ChatMessageRow(
                                     message: msg,
@@ -35,8 +35,8 @@ public struct ChatDetailView: View {
                                 .id(msg.id)
                             }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 16)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 18)
                     }
                     .onChange(of: store.messages.count) { _, _ in
                         if let lastId = store.messages.last?.id {
@@ -85,12 +85,12 @@ public struct ChatDetailView: View {
                 store.inChatDetail = false
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(p.ink1)
-                    .frame(width: 36, height: 36)
-                    .grokGlassCapsule(fill: p.surface2)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(GrokPressStyle(scale: 0.92))
+            .buttonStyle(GrokPressStyle(scale: 0.90))
 
             Spacer()
 
@@ -118,8 +118,8 @@ public struct ChatDetailView: View {
                         .foregroundColor(p.ink3)
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .grokGlassCapsule(fill: p.surface1, shadow: true)
+                .padding(.vertical, 5.5)
+                .grokGlassCapsule(fill: p.surface1)
             }
             .buttonStyle(GrokPressStyle(scale: 0.96))
 
@@ -131,26 +131,23 @@ public struct ChatDetailView: View {
                     store.showToast(store.ghostMode ? "已开启无痕临时会话" : "已关闭无痕模式")
                 } label: {
                     Image(systemName: "eye.slash")
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(store.ghostMode ? p.violet : p.ink2)
-                        .frame(width: 36, height: 36)
-                        .grokGlassCapsule(
-                            fill: store.ghostMode ? p.violet.opacity(0.16) : p.surface2,
-                            border: store.ghostMode ? p.violet.opacity(0.45) : nil
-                        )
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(GrokPressStyle(scale: 0.92))
+                .buttonStyle(GrokPressStyle(scale: 0.90))
 
                 Button {
                     store.startNewChatInProject(nil)
                 } label: {
                     Image(systemName: "square.and.pencil")
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(p.ink1)
-                        .frame(width: 36, height: 36)
-                        .grokGlassCapsule(fill: p.surface2)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(GrokPressStyle(scale: 0.92))
+                .buttonStyle(GrokPressStyle(scale: 0.90))
             }
         }
         .padding(.horizontal, 12)
@@ -192,19 +189,16 @@ public struct ChatDetailView: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [p.cyan.opacity(0.26), p.violet.opacity(0.10), .clear],
+                                colors: [p.cyan.opacity(0.20), p.violet.opacity(0.08), .clear],
                                 center: .center,
                                 startRadius: 4,
-                                endRadius: 48
+                                endRadius: 44
                             )
                         )
-                        .frame(width: 92, height: 92)
+                        .frame(width: 84, height: 84)
                     Image(systemName: "terminal")
-                        .font(.system(size: 25, weight: .semibold))
+                        .font(.system(size: 28, weight: .semibold))
                         .foregroundColor(p.cyan)
-                        .frame(width: 56, height: 56)
-                        .grokIconTile(tint: p.cyan, size: 56, radius: 18)
-                        .shadow(color: p.cyan.opacity(0.24), radius: 16, y: 6)
                 }
                 VStack(spacing: 4) {
                     Text("直连 PC 端智能体 · Herdr / 插件")
@@ -229,9 +223,9 @@ public struct ChatDetailView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: icon)
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: 16, weight: .semibold))
                                     .foregroundColor(p.cyan)
-                                    .grokIconTile(tint: p.cyan, size: 32, radius: 10)
+                                    .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(title)
                                         .font(.system(size: 12, weight: .semibold))
@@ -414,36 +408,30 @@ public struct ChatDetailView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(.ultraThinMaterial)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [p.surface1.opacity(p.isDark ? 0.80 : 0.90), p.surface2.opacity(p.isDark ? 0.62 : 0.72)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(p.surface1.opacity(p.isDark ? 0.86 : 0.94))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .strokeBorder(
                             LinearGradient(
-                                colors: [p.specular, p.hairlineStrong, p.hairline.opacity(0.7)],
+                                colors: [p.specular, p.hairlineStrong, p.hairline.opacity(0.65)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
-                            lineWidth: 1
+                            lineWidth: 0.85
                         )
                 )
-                .shadow(color: p.floatingShadow, radius: 18, y: 8)
+                .shadow(color: p.floatingShadow, radius: 10, y: 4)
         )
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14)
         .padding(.top, 4)
-        .padding(.bottom, 8)
+        .padding(.bottom, 10)
     }
 
     @ViewBuilder
@@ -600,9 +588,7 @@ private struct ChatMessageRow: View {
             }
 
             if !message.isStreaming {
-                GrokHairline()
-                    .padding(.top, 2)
-                HStack(spacing: 13) {
+                HStack(spacing: 16) {
                     actionBtn(icon: copied.value ? "checkmark" : "doc.on.doc", tint: copied.value ? p.emerald : p.ink3, label: copied.value ? "已复制" : nil) {
                         AppleClipboard.copy(message.content)
                         copied.value = true
@@ -619,7 +605,6 @@ private struct ChatMessageRow: View {
                     actionBtn(icon: "speaker.wave.2", tint: isSpeaking ? p.cyan : p.ink3, action: onToggleTTS)
                     actionBtn(icon: "arrow.triangle.branch", tint: p.ink3, action: onFork)
                     actionBtn(icon: "arrowshape.turn.up.right", tint: p.ink3, action: onShare)
-                    Spacer(minLength: 0)
                     Menu {
                         Button("导出极简情报卡", action: onShare)
                         Button("复制 Markdown 原文") {
@@ -629,18 +614,18 @@ private struct ChatMessageRow: View {
                         Button("从此分支追问", action: onFork)
                     } label: {
                         Image(systemName: "ellipsis")
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundColor(p.ink3)
-                            .frame(width: 28, height: 26)
-                            .background(Capsule().fill(p.surface2.opacity(0.65)))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    Spacer(minLength: 0)
                 }
+                .padding(.top, 4)
             }
         }
-        .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .grokPanel(cornerRadius: 19, fill: p.surface1.opacity(p.isDark ? 0.88 : 0.94), shadow: 11)
     }
 
     @ViewBuilder
@@ -649,9 +634,8 @@ private struct ChatMessageRow: View {
         Button { onOpenApproval(apr.id) } label: {
             HStack(spacing: 10) {
                 Image(systemName: apr.status == .PENDING ? "lock.shield.fill" : (apr.status == .APPROVED ? "checkmark.shield.fill" : "xmark.shield.fill"))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(tint)
-                    .grokIconTile(tint: tint, size: 30, radius: 9)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(apr.status == .PENDING ? "PC 端已暂停 · 等待审批放行" : (apr.status == .APPROVED ? "已授权执行" : "已拒绝拦截"))
                         .font(.system(size: 12, weight: .semibold))
@@ -779,9 +763,9 @@ private struct AgentWorkspacePickerSheet: View {
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "folder.fill")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(p.violet)
-                                .grokIconTile(tint: p.violet, size: 30, radius: 9)
+                                .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(ws.name) (\(ws.gitBranch)) · \(ws.paneRef)")
                                     .font(.system(size: 12.5, weight: .semibold))

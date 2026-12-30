@@ -64,11 +64,11 @@ public struct AuroraView: View {
 
     private var promptStudio: some View {
         VStack(spacing: 11) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: 9) {
                 Image(systemName: "wand.and.stars")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(p.violet)
-                    .grokIconTile(tint: p.violet, size: 30, radius: 9)
+                    .padding(.top, 2)
                 TextField("描述画面光影、材质与镜头语言...", text: $store.auroraPrompt, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(2...4)
