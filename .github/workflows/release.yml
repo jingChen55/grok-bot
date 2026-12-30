@@ -260,23 +260,32 @@ jobs:
             const build = process.env.VERSION_CODE;
             const repo = process.env.REPO;
             const size = Number(process.env.IPA_SIZE);
-            const nowIso = new Date().toISOString();
+            const today = new Date().toISOString().slice(0, 10);
+            const dlUrl = `https://github.com/${repo}/releases/download/${tag}/Grok-Bot-iOS-${tag}.ipa`;
+            const desc = `Grok Bot ${tag} 自动构建发版（支持 SideStore 无线一键升级）。`;
             const entry = {
               version: ver,
               buildVersion: build,
-              date: nowIso,
-              localizedDescription: `Grok Bot ${tag} 自动构建发版（支持 SideStore 无线一键升级）。`,
-              downloadURL: `https://github.com/${repo}/releases/download/${tag}/Grok-Bot-iOS-${tag}.ipa`,
+              date: today,
+              versionDate: today,
+              localizedDescription: desc,
+              downloadURL: dlUrl,
               size,
               minOSVersion: "17.0"
             };
             const app = src.apps[0];
+            app.version = ver;
+            app.versionDate = today;
+            app.versionDescription = desc;
+            app.downloadURL = dlUrl;
+            app.size = size;
+            app.minOSVersion = "17.0";
             app.versions = [entry, ...(app.versions || []).filter(v => v.version !== ver)].slice(0, 12);
             src.news = [{
               title: `Grok Bot ${tag} 已发布`,
               identifier: `grokbot-${tag.replace(/[^a-zA-Z0-9]/g, "-")}`,
               caption: `可在 SideStore 中点击「Update」一键无线升级至 ${tag}。`,
-              date: nowIso,
+              date: today,
               tintColor: "#06B6D4",
               appID: "com.grokbot.ios",
               notify: true
