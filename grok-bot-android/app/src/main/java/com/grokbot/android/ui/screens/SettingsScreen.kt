@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -515,8 +516,14 @@ private fun SettingsSubpageView(
     onOpenReleasesPage: () -> Unit
 ) {
     val p = LocalObsidianPalette.current
-    var urlInput by remember(state.connectionConfig.baseUrl) { mutableStateOf(state.connectionConfig.baseUrl) }
-    var tokenInput by remember(state.connectionConfig.pairingToken) { mutableStateOf(state.connectionConfig.pairingToken) }
+    var urlInput by remember { mutableStateOf(state.connectionConfig.baseUrl) }
+    var tokenInput by remember { mutableStateOf(state.connectionConfig.pairingToken) }
+    LaunchedEffect(state.connectionConfig.baseUrl) {
+        if (state.connectionConfig.baseUrl != urlInput) urlInput = state.connectionConfig.baseUrl
+    }
+    LaunchedEffect(state.connectionConfig.pairingToken) {
+        if (state.connectionConfig.pairingToken != tokenInput) tokenInput = state.connectionConfig.pairingToken
+    }
 
     Column(
         modifier = Modifier
@@ -660,6 +667,7 @@ private fun SettingsSubpageView(
                                     },
                                     label = { Text("Pairing Bearer Token") },
                                     singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
                                     modifier = Modifier.fillMaxWidth()
                                 )
 

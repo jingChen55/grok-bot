@@ -855,15 +855,21 @@ private struct SettingsSubpageView: View {
                         store.installLatestUpdate()
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "arrow.down.to.line")
-                                .font(.system(size: 11.5, weight: .semibold))
-                            #if os(macOS)
-                            Text("下载并重启更新")
-                                .font(.system(size: 12.5, weight: .semibold))
-                            #else
-                            Text("前往下载新版")
-                                .font(.system(size: 12.5, weight: .semibold))
-                            #endif
+                            if store.updateState.isInstalling {
+                                ProgressView().scaleEffect(0.7)
+                                Text("正在更新...")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                            } else {
+                                Image(systemName: "arrow.down.to.line")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                #if os(macOS)
+                                Text("下载并重启更新")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                #else
+                                Text("前往下载新版")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                #endif
+                            }
                         }
                         .foregroundColor(p.ctaFg)
                         .frame(maxWidth: .infinity)
@@ -871,6 +877,7 @@ private struct SettingsSubpageView: View {
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ctaBg))
                     }
                     .buttonStyle(GrokPressStyle(scale: 0.97))
+                    .disabled(store.updateState.isInstalling)
                 } else {
                     Button {
                         Task { await store.checkForUpdates(silent: false) }
@@ -930,7 +937,7 @@ private struct SettingsSubpageView: View {
             return "当前已是最新版本 v\(current)（远端 \(latest)）"
         case .available(let rel):
             return "发现新版本 \(rel.tag)（发布于 \(rel.publishedAt.isEmpty ? "最近" : rel.publishedAt)）"
-        case .installing(let msg):
+        case .installing(let msg, _):
             return msg
         case .failed(let err):
             return "检查失败：\(err)"

@@ -279,61 +279,79 @@ public final class GrokBotStore: ObservableObject {
         memoryEnabled = saved.memoryEnabled
         directnessX = saved.directnessX
         depthY = saved.depthY
-        if !saved.sessions.isEmpty { sessions = saved.sessions }
-        if !saved.sessionMessages.isEmpty { sessionMessages = saved.sessionMessages }
+        sessions = saved.sessions
+        sessionMessages = saved.sessionMessages
         activeSessionId = sessions.contains(where: { $0.id == saved.activeSessionId }) ? saved.activeSessionId : (sessions.first?.id ?? "s1")
-        messages = sessionMessages[activeSessionId] ?? Self.defaultMessages()
-        if !saved.memories.isEmpty { memories = saved.memories }
-        if !saved.auroraArtworks.isEmpty { auroraArtworks = saved.auroraArtworks }
+        if sessions.isEmpty {
+            messages = []
+        } else {
+            messages = sessionMessages[activeSessionId] ?? Self.defaultMessages()
+        }
+        memories = saved.memories
+        auroraArtworks = saved.auroraArtworks
         pinnedWorkspaceIds = saved.pinnedWorkspaceIds
         recentWorkspaceIds = saved.recentWorkspaceIds
     }
 
     public func scheduleSave() {
         saveTask?.cancel()
-        saveTask = Task {
+        saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)
-            if Task.isCancelled { return }
-            var fullMap = sessionMessages
-            if !ghostMode {
-                fullMap[activeSessionId] = messages.map {
+            guard !Task.isCancelled, let self else { return }
+            var fullMap = self.sessionMessages
+            if !self.ghostMode {
+                fullMap[self.activeSessionId] = self.messages.map {
                     var copy = $0
                     copy.isStreaming = false
                     return copy
                 }
+            } else {
+                fullMap.removeValue(forKey: self.activeSessionId)
             }
             let snapshot = PersistedAppState(
-                themeModeRaw: themeMode.rawValue,
-                connectionConfig: connectionConfig,
-                selectedComputerId: selectedComputerId,
-                selectedAgentId: selectedAgentId,
-                selectedWorkspaceId: selectedWorkspaceId,
-                thinkingEnabled: thinkingEnabled,
-                deepSearchEnabled: deepSearchEnabled,
-                requireApprovalForHighRisk: requireApprovalForHighRisk,
-                autoApproveReadOnly: autoApproveReadOnly,
-                memoryEnabled: memoryEnabled,
-                directnessX: directnessX,
-                depthY: depthY,
-                activeSessionId: activeSessionId,
-                sessions: Array(sessions.prefix(30)),
+                themeModeRaw: self.themeMode.rawValue,
+                connectionConfig: self.connectionConfig,
+                selectedComputerId: self.selectedComputerId,
+                selectedAgentId: self.selectedAgentId,
+                selectedWorkspaceId: self.selectedWorkspaceId,
+                thinkingEnabled: self.thinkingEnabled,
+                deepSearchEnabled: self.deepSearchEnabled,
+                requireApprovalForHighRisk: self.requireApprovalForHighRisk,
+                autoApproveReadOnly: self.autoApproveReadOnly,
+                memoryEnabled: self.memoryEnabled,
+                directnessX: self.directnessX,
+                depthY: self.depthY,
+                activeSessionId: self.activeSessionId,
+                sessions: Array(self.sessions.prefix(30)),
                 sessionMessages: fullMap,
-                memories: memories,
-                auroraArtworks: Array(auroraArtworks.prefix(24)),
-                pinnedWorkspaceIds: pinnedWorkspaceIds,
-                recentWorkspaceIds: recentWorkspaceIds
+                memories: self.memories,
+                auroraArtworks: Array(self.auroraArtworks.prefix(24)),
+                pinnedWorkspaceIds: self.pinnedWorkspaceIds,
+                recentWorkspaceIds: self.recentWorkspaceIds
             )
-            storage.save(snapshot)
+            let storageRef = self.storage
+            Task.detached(priority: .utility) {
+                storageRef.save(snapshot)
+            }
         }
+    }
+
+    deinit {
+        pollTask?.cancel()
+        saveTask?.cancel()
+        streamTask?.cancel()
+        voiceTask?.cancel()
+        toastTask?.cancel()
     }
 
     private func startLiveSyncLoop() {
         pollTask?.cancel()
-        pollTask = Task {
+        pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
-                if !connectionConfig.useMockGateway {
-                    await syncRunsFromGateway(silent: true)
+                guard let self else { break }
+                if !self.connectionConfig.useMockGateway {
+                    await self.syncRunsFromGateway(silent: true)
                 }
             }
         }
@@ -634,8 +652,8 @@ public final class GrokBotStore: ObservableObject {
                 notifiedApprovalIds.insert(req.id)
                 AppleApprovalNotificationManager.shared.postApprovalNotification(req)
             }
-            if !synced.runs.isEmpty { backgroundRuns = synced.runs }
-            if !synced.approvals.isEmpty { approvals = synced.approvals }
+            backgroundRuns = synced.runs
+            approvals = synced.approvals
             if !synced.quotas.isEmpty { quotas = synced.quotas }
         } catch {
             if !silent { showToast("同步后台任务失败") }
@@ -698,7 +716,9 @@ public final class GrokBotStore: ObservableObject {
             sessions[idx].lastMessagePreview = effectivePrompt
             sessions[idx].updatedAt = "刚刚"
         }
-        sessionMessages[activeSessionId] = messages
+        if !ghostMode {
+            sessionMessages[activeSessionId] = messages
+        }
         scheduleSave()
 
         let req = SendMessageRequest(
@@ -824,9 +844,23 @@ public final class GrokBotStore: ObservableObject {
                 biometricVerified: false,
                 deviceId: AppleClipboard.deviceIdentifier
             )
-            try? await client.submitApprovalDecision(config: connectionConfig, approvalId: approvalId, payload: payload)
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            await syncRunsFromGateway(silent: true)
+            do {
+                try await client.submitApprovalDecision(config: connectionConfig, approvalId: approvalId, payload: payload)
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                await syncRunsFromGateway(silent: true)
+            } catch {
+                // Roll back optimistic UI state if gateway rejected or unreachable
+                for i in approvals.indices where approvals[i].id == approvalId {
+                    approvals[i].status = .PENDING
+                }
+                if let runId = targetRunId {
+                    for i in backgroundRuns.indices where backgroundRuns[i].id == runId {
+                        backgroundRuns[i].status = "waiting_approval"
+                        backgroundRuns[i].logTail = "等待重新批准..."
+                    }
+                }
+                showToast("审批提交失败：\(error.localizedDescription)")
+            }
         }
     }
 
@@ -949,21 +983,23 @@ public final class GrokBotStore: ObservableObject {
         activeTab = .chat
     }
 
-    public func transcribeAndSendVoiceAudio(_ audioData: Data) {
+    public func transcribeAndSendVoiceAudio(_ audioData: Data, ext: String? = nil) {
         voiceStage = .thinking
-        Task {
+        let audioExt = ext ?? voiceController.lastCapturedRecordingExt
+        Task { [weak self] in
+            guard let self else { return }
             do {
-                let text = try await client.transcribeVoiceAudio(config: connectionConfig, audioBytes: audioData, ext: "m4a")
+                let text = try await self.client.transcribeVoiceAudio(config: self.connectionConfig, audioBytes: audioData, ext: audioExt)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 if text.isEmpty {
-                    voiceStage = .muted
-                    showToast("未识别到清晰人声，点麦克风重新说")
+                    self.voiceStage = .muted
+                    self.showToast("未识别到清晰人声，点麦克风重新说")
                 } else {
-                    sendVoicePrompt(text)
+                    self.sendVoicePrompt(text)
                 }
             } catch {
-                voiceStage = .muted
-                showToast(error.localizedDescription)
+                self.voiceStage = .muted
+                self.showToast(error.localizedDescription)
             }
         }
     }
@@ -1060,6 +1096,8 @@ public final class GrokBotStore: ObservableObject {
     }
 
     public func checkForUpdates(silent: Bool = false) async {
+        if case .checking = updateState { return }
+        if case .installing = updateState { return }
         updateState = .checking
         do {
             guard let release = try await AppUpdateManager.fetchLatestRelease() else {
@@ -1091,15 +1129,16 @@ public final class GrokBotStore: ObservableObject {
         }
         #if os(macOS)
         if let zipUrl = release.macOSZipUrl {
-            updateState = .installing("正在从 GitHub 下载 \(release.tag)...")
-            Task {
+            updateState = .installing("正在从 GitHub 下载 \(release.tag)...", release)
+            Task { [weak self] in
+                guard let self else { return }
                 do {
                     let msg = try await AppUpdateManager.downloadAndInstallMacOSUpdate(zipUrlString: zipUrl)
-                    updateState = .installing(msg)
-                    showToast(msg)
+                    self.updateState = .installing(msg, release)
+                    self.showToast(msg)
                 } catch {
-                    updateState = .failed(error.localizedDescription)
-                    showToast("自动安装失败，已为你打开 GitHub Releases")
+                    self.updateState = .failed(error.localizedDescription)
+                    self.showToast("自动安装失败，已为你打开 GitHub Releases")
                     AppUpdateManager.openURL(release.htmlUrl)
                 }
             }

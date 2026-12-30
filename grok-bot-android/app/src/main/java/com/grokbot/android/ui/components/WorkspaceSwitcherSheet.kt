@@ -61,6 +61,7 @@ fun WorkspaceSwitcherModal(
     var initGit by remember { mutableStateOf(true) }
     var pathInput by remember { mutableStateOf("") }
     var isSubmitting by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<PcWorkspace?>(null) }
 
     val ordered = remember(state.workspaces, state.pinnedWorkspaceIds, state.recentWorkspaceIds) {
         state.orderedWorkspaces
@@ -420,7 +421,7 @@ fun WorkspaceSwitcherModal(
                                     onDismiss()
                                 },
                                 onTogglePin = { onTogglePin(ws.id) },
-                                onDeleteCustom = if (ws.isCustom) ({ onRemoveCustomWorkspace(ws.id) }) else null
+                                onDeleteCustom = if (ws.isCustom) ({ pendingDelete = ws }) else null
                             )
                         }
                     }
@@ -451,13 +452,37 @@ fun WorkspaceSwitcherModal(
                                     onDismiss()
                                 },
                                 onTogglePin = { onTogglePin(ws.id) },
-                                onDeleteCustom = if (ws.isCustom) ({ onRemoveCustomWorkspace(ws.id) }) else null
+                                onDeleteCustom = if (ws.isCustom) ({ pendingDelete = ws }) else null
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = p.surface1,
+            titleContentColor = p.ink1,
+            textContentColor = p.ink2,
+            title = { Text("移除自定义工作区？", fontWeight = FontWeight.SemiBold) },
+            text = { Text("将从 Grok Bot 列表移除「${target.name}」，不会删除你磁盘上的真实文件夹。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    onRemoveCustomWorkspace(target.id)
+                }) {
+                    Text("移除", color = p.rose, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text("取消", color = p.ink2)
+                }
+            }
+        )
     }
 }
 

@@ -15,6 +15,7 @@ import com.grokbot.android.data.repository.PcGatewayClient
 import com.grokbot.android.system.AppReleaseInfo
 import com.grokbot.android.system.AppUpdateManager
 import com.grokbot.android.system.ApprovalEventBus
+import com.grokbot.android.system.ApprovalNotificationManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -145,13 +146,19 @@ data class GrokBotUiState(
     val bannerToast: String? = null
 ) {
     val selectedComputer: PcComputerNode
-        get() = computers.firstOrNull { it.id == selectedComputerId } ?: computers.first()
+        get() = computers.firstOrNull { it.id == selectedComputerId }
+            ?: computers.firstOrNull()
+            ?: PcComputerNode("mac-local", "Mac", "macOS", false, 0)
 
     val selectedAgent: PcAgentDescriptor
-        get() = agents.firstOrNull { it.id == selectedAgentId } ?: agents.first()
+        get() = agents.firstOrNull { it.id == selectedAgentId }
+            ?: agents.firstOrNull()
+            ?: PcAgentDescriptor("omp-main", PcAgentKind.OMP, "oh-my-pi (omp)", "auto", "local", online = false)
 
     val selectedWorkspace: PcWorkspace
-        get() = workspaces.firstOrNull { it.id == selectedWorkspaceId } ?: workspaces.first()
+        get() = workspaces.firstOrNull { it.id == selectedWorkspaceId }
+            ?: workspaces.firstOrNull()
+            ?: PcWorkspace("ws-1", "mac-local", "workspace", "~/code", "main", "herdr:p_local")
 
     val orderedWorkspaces: List<PcWorkspace>
         get() {
@@ -217,16 +224,17 @@ class GrokBotViewModel : ViewModel() {
         val saved = localStorage.loadState()
         if (saved != null) {
             _uiState.update { cur ->
-                val mergedSessions = saved.sessions.ifEmpty { cur.sessions }
-                val mergedMap = saved.sessionMessages.ifEmpty { cur.sessionMessages }
+                val mergedSessions = saved.sessions
+                val mergedMap = saved.sessionMessages
                 val activeId = saved.activeSessionId.takeIf { id -> mergedSessions.any { it.id == id } }
-                    ?: mergedSessions.firstOrNull()?.id ?: cur.activeSessionId
-                val activeMsgs = mergedMap[activeId] ?: cur.messages
+                    ?: mergedSessions.firstOrNull()?.id ?: saved.activeSessionId
+                val activeMsgs = if (mergedSessions.isEmpty()) emptyList() else (mergedMap[activeId] ?: cur.messages)
                 cur.copy(
                     connectionConfig = saved.connectionConfig,
                     selectedComputerId = saved.selectedComputerId,
                     selectedAgentId = saved.selectedAgentId,
                     selectedWorkspaceId = saved.selectedWorkspaceId,
+                    selectedProjectFilterId = saved.selectedProjectFilterId,
                     pinnedWorkspaceIds = saved.pinnedWorkspaceIds,
                     recentWorkspaceIds = saved.recentWorkspaceIds,
                     thinkingEnabled = saved.thinkingEnabled,
@@ -240,8 +248,8 @@ class GrokBotViewModel : ViewModel() {
                     sessions = mergedSessions,
                     sessionMessages = mergedMap,
                     messages = activeMsgs,
-                    memories = saved.memories.ifEmpty { cur.memories },
-                    auroraArtworks = saved.auroraArtworks.ifEmpty { cur.auroraArtworks }
+                    memories = saved.memories,
+                    auroraArtworks = saved.auroraArtworks
                 )
             }
         } else {
@@ -274,7 +282,7 @@ class GrokBotViewModel : ViewModel() {
             delay(350)
             val s = _uiState.value
             val fullMap = if (s.ghostMode) {
-                s.sessionMessages
+                s.sessionMessages - s.activeSessionId
             } else {
                 s.sessionMessages + (s.activeSessionId to s.messages.map { it.copy(isStreaming = false) })
             }
@@ -284,6 +292,7 @@ class GrokBotViewModel : ViewModel() {
                     selectedComputerId = s.selectedComputerId,
                     selectedAgentId = s.selectedAgentId,
                     selectedWorkspaceId = s.selectedWorkspaceId,
+                    selectedProjectFilterId = s.selectedProjectFilterId,
                     pinnedWorkspaceIds = s.pinnedWorkspaceIds,
                     recentWorkspaceIds = s.recentWorkspaceIds,
                     thinkingEnabled = s.thinkingEnabled,
@@ -441,9 +450,11 @@ class GrokBotViewModel : ViewModel() {
             PcAgentKind.CODEX -> "codex-cli"
             PcAgentKind.CUSTOM -> _uiState.value.selectedAgentId
         }
-        val targetWsId = _uiState.value.workspaces.firstOrNull {
+        val targetWs = _uiState.value.workspaces.firstOrNull {
             it.id == session.workspaceId || it.paneRef == session.paneRef || it.name == session.workspaceName
-        }?.id ?: _uiState.value.selectedWorkspaceId
+        }
+        val targetWsId = targetWs?.id ?: _uiState.value.selectedWorkspaceId
+        val targetComputerId = targetWs?.computerId ?: _uiState.value.selectedComputerId
         _uiState.update { s ->
             val savedMap = s.sessionMessages + (s.activeSessionId to s.messages)
             val loadedMessages = savedMap[session.id] ?: emptyList()
@@ -453,6 +464,7 @@ class GrokBotViewModel : ViewModel() {
                 activeSessionId = session.id,
                 selectedAgentId = targetAgentId,
                 selectedWorkspaceId = targetWsId,
+                selectedComputerId = targetComputerId,
                 messages = loadedMessages,
                 sessionMessages = savedMap
             )
@@ -612,11 +624,14 @@ class GrokBotViewModel : ViewModel() {
                     val workspaces = health.workspaces.ifEmpty { s.workspaces }
                     val agents = health.agents.ifEmpty { s.agents }
                     val validComputerId = computers.firstOrNull { it.id == s.selectedComputerId }?.id
-                        ?: computers.first().id
+                        ?: computers.firstOrNull()?.id ?: s.selectedComputerId
                     val validWsId = workspaces.firstOrNull { it.id == s.selectedWorkspaceId }?.id
-                        ?: workspaces.first().id
+                        ?: workspaces.firstOrNull()?.id ?: s.selectedWorkspaceId
                     val validAgentId = agents.firstOrNull { it.id == s.selectedAgentId }?.id
-                        ?: agents.first().id
+                        ?: agents.firstOrNull()?.id ?: s.selectedAgentId
+                    val validFilterId = s.selectedProjectFilterId?.takeIf { fid ->
+                        workspaces.any { it.id == fid }
+                    }
                     s.copy(
                         pcOnline = true,
                         computers = computers,
@@ -625,6 +640,7 @@ class GrokBotViewModel : ViewModel() {
                         selectedAgentId = validAgentId,
                         workspaces = workspaces,
                         selectedWorkspaceId = validWsId,
+                        selectedProjectFilterId = validFilterId,
                         bannerToast = if (silent) s.bannerToast else "已连上 ${health.hostname} (${health.transportMode.label} · ${rtt}ms)"
                     )
                 }
@@ -657,8 +673,8 @@ class GrokBotViewModel : ViewModel() {
             _uiState.update { s ->
                 s.copy(
                     pcOnline = true,
-                    backgroundRuns = if (synced.runs.isNotEmpty()) synced.runs else s.backgroundRuns,
-                    approvals = if (synced.approvals.isNotEmpty()) synced.approvals else s.approvals,
+                    backgroundRuns = synced.runs,
+                    approvals = synced.approvals,
                     quotas = if (synced.quotas.isNotEmpty()) synced.quotas else s.quotas
                 )
             }
@@ -744,7 +760,7 @@ class GrokBotViewModel : ViewModel() {
                 isStreaming = true,
                 messages = nextMsgs,
                 sessions = updatedSessions,
-                sessionMessages = it.sessionMessages + (it.activeSessionId to nextMsgs)
+                sessionMessages = if (it.ghostMode) it.sessionMessages else it.sessionMessages + (it.activeSessionId to nextMsgs)
             )
         }
         scheduleSave()
@@ -1043,6 +1059,7 @@ class GrokBotViewModel : ViewModel() {
     ) {
         val nextStatus = if (approve) ApprovalStatus.APPROVED else ApprovalStatus.DENIED
         val targetRunId = _uiState.value.approvals.firstOrNull { it.id == approvalId }?.runId
+        ApprovalNotificationManager.cancelInApp(approvalId)
         _uiState.update { s ->
             val updatedRuns = if (targetRunId != null) {
                 s.backgroundRuns.map { run ->
@@ -1071,7 +1088,7 @@ class GrokBotViewModel : ViewModel() {
         }
         if (!skipRemotePost) {
             viewModelScope.launch {
-                activeClient().submitApprovalDecision(
+                val res = activeClient().submitApprovalDecision(
                     config = _uiState.value.connectionConfig,
                     approvalId = approvalId,
                     payload = ApprovalDecisionPayload(
@@ -1082,8 +1099,21 @@ class GrokBotViewModel : ViewModel() {
                         decidedAtEpochMs = System.currentTimeMillis()
                     )
                 )
-                delay(700)
-                syncRunsFromGateway(silent = true)
+                if (res.isFailure) {
+                    val prevStatus = ApprovalStatus.PENDING
+                    _uiState.update { s ->
+                        s.copy(
+                            approvals = s.approvals.map { if (it.id == approvalId) it.copy(status = prevStatus) else it },
+                            backgroundRuns = s.backgroundRuns.map { run ->
+                                if (run.id == targetRunId) run.copy(status = "waiting_approval", logTail = "等待重新审批...") else run
+                            },
+                            bannerToast = "审批提交失败：${res.exceptionOrNull()?.message ?: "网络异常"}"
+                        )
+                    }
+                } else {
+                    delay(700)
+                    syncRunsFromGateway(silent = true)
+                }
             }
         }
     }

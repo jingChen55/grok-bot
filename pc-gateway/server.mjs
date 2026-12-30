@@ -110,7 +110,9 @@ function saveRuntimeConfig(next) {
   runtimeConfig.customWorkspaces = normalizeCustomWorkspaces(runtimeConfig.customWorkspaces);
   TOKEN = runtimeConfig.token;
   CODE_ROOT = runtimeConfig.codeRoot;
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(runtimeConfig, null, 2), "utf8");
+  const tmpFile = `${CONFIG_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(runtimeConfig, null, 2), { encoding: "utf8", mode: 0o600 });
+  fs.renameSync(tmpFile, CONFIG_FILE);
 }
 
 const STATE_FILE = fs.existsSync(CONFIG_DIR)
@@ -123,6 +125,13 @@ function logInfo(msg) {
   LOG_BUFFER.push(line);
   if (LOG_BUFFER.length > 200) LOG_BUFFER.shift();
   console.log(line);
+}
+
+function logWarn(msg) {
+  const line = `[${new Date().toISOString().slice(11, 19)}] [WARN] ${msg}`;
+  LOG_BUFFER.push(line);
+  if (LOG_BUFFER.length > 200) LOG_BUFFER.shift();
+  console.warn(line);
 }
 
 const EXTRA_PATH = [
@@ -464,9 +473,11 @@ function saveState() {
   try {
     persistedState.runs = persistedState.runs.slice(0, 40);
     persistedState.approvals = persistedState.approvals.slice(0, 40);
-    fs.writeFileSync(STATE_FILE, JSON.stringify(persistedState, null, 2), "utf8");
+    const tmpFile = `${STATE_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(persistedState, null, 2), "utf8");
+    fs.renameSync(tmpFile, STATE_FILE);
   } catch (err) {
-    console.warn("[gateway] failed to persist state:", err.message);
+    logWarn(`failed to persist state: ${err.message}`);
   }
 }
 
@@ -526,14 +537,41 @@ function computeQuotas() {
 // HTTP Helpers & SSE Writer
 // ---------------------------------------------------------------------------
 
-function sendJson(res, status, data) {
+function allowedCorsOrigin(req) {
+  const origin = req?.headers?.origin;
+  if (!origin) return null;
+  if (process.env.GROK_ALLOWED_ORIGINS) {
+    const list = process.env.GROK_ALLOWED_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean);
+    if (list.includes(origin)) return origin;
+  }
+  const host = req?.headers?.host;
+  if (host && (origin === `http://${host}` || origin === `https://${host}`)) return origin;
+  try {
+    const u = new URL(origin);
+    if (u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "[::1]")) {
+      return origin;
+    }
+  } catch {}
+  return null;
+}
+
+function corsHeaders(req) {
+  const origin = allowedCorsOrigin(req);
+  if (!origin) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Vary": "Origin",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Transport-Mode",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  };
+}
+
+function sendJson(res, status, data, req = null) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Transport-Mode",
-    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    ...(req ? corsHeaders(req) : {}),
   });
   res.end(body);
 }
@@ -695,7 +733,7 @@ function waitForApprovalDecision(approval, timeoutSec = 180) {
   });
 }
 
-function executeShellCommand(runId, command, cwd, onChunk) {
+function executeShellCommand(runId, command, cwd, onChunk, timeoutMs = 60_000) {
   return new Promise((resolve) => {
     const child = spawn("/bin/zsh", ["-lc", command], {
       cwd,
@@ -703,20 +741,52 @@ function executeShellCommand(runId, command, cwd, onChunk) {
       stdio: ["ignore", "pipe", "pipe"],
     });
     activeProcesses.set(runId, child);
+    const MAX_SHELL_OUTPUT = 256 * 1024;
     let output = "";
+    let truncated = false;
+    let timedOut = false;
+
+    const timer = setTimeout(() => {
+      if (!activeProcesses.has(runId)) return;
+      timedOut = true;
+      try { child.kill("SIGINT"); } catch {}
+      setTimeout(() => {
+        if (activeProcesses.has(runId)) {
+          try { child.kill("SIGTERM"); } catch {}
+        }
+      }, 800);
+    }, timeoutMs);
 
     const handleData = (buf) => {
       const text = buf.toString("utf8");
-      output += text;
-      onChunk?.(text);
+      if (output.length < MAX_SHELL_OUTPUT) {
+        const remaining = MAX_SHELL_OUTPUT - output.length;
+        output += text.slice(0, remaining);
+        if (text.length > remaining) truncated = true;
+        onChunk?.(text.slice(0, remaining));
+      } else {
+        truncated = true;
+      }
     };
     child.stdout.on("data", handleData);
     child.stderr.on("data", handleData);
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
       activeProcesses.delete(runId);
-      resolve({ code: code ?? 0, output });
+      if (truncated) output += "\n...[输出过长已截断]";
+      if (timedOut) {
+        resolve({ code: 124, output, timedOut: true });
+        return;
+      }
+      if (signal) {
+        const sigCode = signal === "SIGINT" ? 130 : signal === "SIGTERM" ? 143 : 1;
+        resolve({ code: sigCode, output, cancelled: true });
+        return;
+      }
+      resolve({ code: code ?? 1, output });
     });
     child.on("error", (err) => {
+      clearTimeout(timer);
       activeProcesses.delete(runId);
       resolve({ code: 1, output: output + `\n${err.message}` });
     });
@@ -957,8 +1027,14 @@ function spawnAgentStream({ agent, bins, workspace, prompt, options, runId, res,
       }
     };
 
+    const MAX_LINE_BUF = 512 * 1024;
+    const MAX_STDERR_BUF = 64 * 1024;
+
     child.stdout.on("data", (buf) => {
       lineBuf += buf.toString("utf8");
+      if (lineBuf.length > MAX_LINE_BUF) {
+        lineBuf = lineBuf.slice(-MAX_LINE_BUF);
+      }
       const lines = lineBuf.split("\n");
       lineBuf = lines.pop() || "";
       for (const l of lines) handleJsonLine(l);
@@ -966,6 +1042,9 @@ function spawnAgentStream({ agent, bins, workspace, prompt, options, runId, res,
 
     child.stderr.on("data", (buf) => {
       stderrBuf += buf.toString("utf8");
+      if (stderrBuf.length > MAX_STDERR_BUF) {
+        stderrBuf = stderrBuf.slice(-MAX_STDERR_BUF);
+      }
     });
 
     child.on("close", (code, signal) => {
@@ -1344,40 +1423,47 @@ async function fetchDebateStories() {
   return out;
 }
 
+let pulseInflight = null;
+
 async function fetchLivePulseStories(force = false) {
   const now = Date.now();
   if (!force && pulseCache.stories && now - pulseCache.fetchedAt < 3 * 60 * 1000) {
     return pulseCache.stories;
   }
+  if (pulseInflight) return pulseInflight;
 
-  persistedState.stats.totalPulseSyncs += 1;
-  saveState();
+  pulseInflight = (async () => {
+    try {
+      const [aiStories, finStories, debateStories] = await Promise.all([
+        fetchAiTechStories(),
+        fetchFinanceStories(),
+        fetchDebateStories(),
+      ]);
 
-  try {
-    const [aiStories, finStories, debateStories] = await Promise.all([
-      fetchAiTechStories(),
-      fetchFinanceStories(),
-      fetchDebateStories(),
-    ]);
+      // Interleave across the 3 categories so "全部" view shows diverse live feeds right at the top!
+      const merged = [];
+      const maxLen = Math.max(aiStories.length, finStories.length, debateStories.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (aiStories[i]) merged.push(aiStories[i]);
+        if (finStories[i]) merged.push(finStories[i]);
+        if (debateStories[i]) merged.push(debateStories[i]);
+      }
 
-    // Interleave across the 3 categories so "全部" view shows diverse live feeds right at the top!
-    const merged = [];
-    const maxLen = Math.max(aiStories.length, finStories.length, debateStories.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (aiStories[i]) merged.push(aiStories[i]);
-      if (finStories[i]) merged.push(finStories[i]);
-      if (debateStories[i]) merged.push(debateStories[i]);
+      if (merged.length > 0) {
+        pulseCache = { fetchedAt: Date.now(), stories: merged };
+        persistedState.stats.totalPulseSyncs += 1;
+        saveState();
+        return merged;
+      }
+      return pulseCache.stories || [];
+    } catch (err) {
+      logWarn(`live pulse fetch fallback: ${err.message}`);
+      return pulseCache.stories || [];
+    } finally {
+      pulseInflight = null;
     }
-
-    if (merged.length > 0) {
-      pulseCache = { fetchedAt: now, stories: merged };
-      return merged;
-    }
-    return pulseCache.stories || [];
-  } catch (err) {
-    console.warn("[gateway] live pulse fetch fallback:", err.message);
-    return pulseCache.stories || [];
-  }
+  })();
+  return pulseInflight;
 }
 
 // ---------------------------------------------------------------------------
@@ -1402,17 +1488,26 @@ function enhanceAuroraPromptLocally(prompt, style) {
 // ---------------------------------------------------------------------------
 
 const server = http.createServer(async (req, res) => {
+  const cors = corsHeaders(req);
+  for (const [k, v] of Object.entries(cors)) {
+    res.setHeader(k, v);
+  }
+
   if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Transport-Mode",
-      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    });
+    res.writeHead(204);
     res.end();
     return;
   }
 
-  const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  let url;
+  try {
+    const rawHost = typeof req.headers.host === "string" && /^[a-zA-Z0-9.\-:\[\]]+$/.test(req.headers.host)
+      ? req.headers.host
+      : "localhost";
+    url = new URL(req.url || "/", `http://${rawHost}`);
+  } catch {
+    return sendJson(res, 400, { error: "Invalid request URL or Host header" });
+  }
   const pathname = url.pathname;
 
   // Serve Interactive Web Console HTML on root without requiring Bearer header (API calls still require Bearer token)
@@ -1525,6 +1620,14 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: "非法目录路径，请使用合法文件夹名或绝对路径" });
         }
         resolved = candidate;
+      }
+
+      const blockedRoots = ["/", "/System", "/Library", "/usr", "/bin", "/sbin", "/etc", "/private", "/Applications", "/var"];
+      const isBlockedPath = blockedRoots.some((root) =>
+        root === "/" ? resolved === "/" : (resolved === root || resolved.startsWith(root + path.sep))
+      );
+      if (isBlockedPath && createIfMissing) {
+        return sendJson(res, 400, { error: `出于安全限制，不能在该系统目录下新建文件夹：${resolved}` });
       }
 
       let exists = false;
@@ -1666,6 +1769,15 @@ const server = http.createServer(async (req, res) => {
           }
         }, 1200);
       }
+      // Also expire/cancel any pending approval waiting on this run
+      for (const apr of persistedState.approvals) {
+        if (apr.runId === runId && apr.status === "PENDING") {
+          apr.status = "EXPIRED";
+          const waiter = pendingApprovalWaiters.get(apr.id);
+          if (waiter) waiter.resolve({ decision: "deny", scope: "once" });
+        }
+      }
+      saveState();
       upsertRun({
         id: runId,
         status: "blocked",
@@ -1683,17 +1795,23 @@ const server = http.createServer(async (req, res) => {
       const scope = body.scope || "once";
 
       const approval = persistedState.approvals.find((a) => a.id === approvalId);
-      if (approval) {
-        approval.status = approve ? "APPROVED" : "DENIED";
-        if (approve) persistedState.stats.totalShellApprovals += 1;
-        saveState();
+      if (!approval) {
+        return sendJson(res, 404, { error: "审批记录不存在" });
       }
+      if (approval.status !== "PENDING") {
+        return sendJson(res, 409, { error: `审批已处理 (${approval.status})，无法重复执行`, status: approval.status });
+      }
+
+      // Atomically flip status BEFORE resolving waiter / spawning so concurrent approvals cannot double-execute
+      approval.status = approve ? "APPROVED" : "DENIED";
+      if (approve) persistedState.stats.totalShellApprovals += 1;
+      saveState();
       logInfo(`审批决策 ${approvalId}: ${approve ? "APPROVED" : "DENIED"} (by ${body.deviceId || "unknown"})`);
 
       const waiter = pendingApprovalWaiters.get(approvalId);
       if (waiter) {
         waiter.resolve({ decision: approve ? "approve" : "deny", scope });
-      } else if (approval && approval.runId) {
+      } else if (approval.runId) {
         // Standalone test approval (created via /v1/approvals/test)
         if (approve) {
           const startedAt = Date.now();
@@ -1813,12 +1931,14 @@ const server = http.createServer(async (req, res) => {
       if (!rawBuf || rawBuf.length < 256) {
         return sendJson(res, 400, { error: "录音内容过短，请重试" });
       }
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "grok_voice_"));
+      try { fs.chmodSync(tmpDir, 0o700); } catch {}
       const tmpId = `grok_voice_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
-      const ext = (url.searchParams.get("ext") || "m4a").replace(/[^a-z0-9]/gi, "") || "m4a";
-      const inFile = path.join(os.tmpdir(), `${tmpId}.${ext}`);
-      const wavFile = path.join(os.tmpdir(), `${tmpId}.wav`);
+      const ext = (url.searchParams.get("ext") || "m4a").replace(/[^a-z0-9]/gi, "").toLowerCase() || "m4a";
+      const inFile = path.join(tmpDir, `${tmpId}.${ext}`);
+      const wavFile = path.join(tmpDir, `${tmpId}.wav`);
       try {
-        fs.writeFileSync(inFile, rawBuf);
+        fs.writeFileSync(inFile, rawBuf, { mode: 0o600 });
         const ffmpegBin = whichBin("ffmpeg") || "/opt/homebrew/bin/ffmpeg";
         const mesoBin = fs.existsSync("/Applications/Meso.app/Contents/Helpers/meso")
           ? "/Applications/Meso.app/Contents/Helpers/meso"
@@ -1856,8 +1976,7 @@ const server = http.createServer(async (req, res) => {
         console.error("[gateway] transcribe failed:", err.message);
         return sendJson(res, 500, { error: `语音识别失败: ${err.message}` });
       } finally {
-        try { fs.unlinkSync(inFile); } catch {}
-        try { fs.unlinkSync(wavFile); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
       }
     }
 
@@ -1877,7 +1996,6 @@ const server = http.createServer(async (req, res) => {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
-        "Access-Control-Allow-Origin": "*",
       });
 
       let clientDisconnected = false;

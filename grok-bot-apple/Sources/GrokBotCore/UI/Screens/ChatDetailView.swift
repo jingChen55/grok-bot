@@ -83,15 +83,26 @@ public struct ChatDetailView: View {
         ) { result in
             if case .success(let urls) = result, let url = urls.first {
                 let accessed = url.startAccessingSecurityScopedResource()
-                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 let name = url.lastPathComponent
-                if let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty {
-                    let snippet = String(text.prefix(1200))
-                    store.attachments.append("\(name)\n```\n\(snippet)\n```")
-                } else {
-                    store.attachments.append(name)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    var snippet: String? = nil
+                    if let fh = try? FileHandle(forReadingFrom: url) {
+                        defer { try? fh.close() }
+                        if let data = try? fh.read(upToCount: 48 * 1024), !data.isEmpty,
+                           let text = String(data: data, encoding: .utf8), !text.isEmpty {
+                            snippet = String(text.prefix(1200))
+                        }
+                    }
+                    DispatchQueue.main.async {
+                        if let snippet {
+                            store.attachments.append("\(name)\n```\n\(snippet)\n```")
+                        } else {
+                            store.attachments.append(name)
+                        }
+                        store.showToast("已挂载文件：\(name)")
+                    }
                 }
-                store.showToast("已挂载文件：\(name)")
             }
         }
     }

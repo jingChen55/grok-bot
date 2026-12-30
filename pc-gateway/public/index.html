@@ -256,7 +256,7 @@
   <div id="authOverlay" class="auth-overlay">
     <div class="auth-card">
       <div style="font-size:17px;font-weight:700;">解锁网关配置面板</div>
-      <div style="font-size:12.5px;color:var(--ink2);">请输入 Pairing Bearer Token（默认 <span class="mono">herdr_lan_token_k7</span>）。</div>
+      <div style="font-size:12.5px;color:var(--ink2);">请输入 PC 网关配对 Pairing Bearer Token。</div>
       <input id="authTokenInput" type="password" placeholder="Pairing Bearer Token" onkeydown="if(event.key==='Enter') saveAuthToken()" />
       <button class="btn primary" onclick="saveAuthToken()">验证并进入</button>
     </div>
@@ -353,8 +353,9 @@
   </div>
 
   <script>
-    let authToken = localStorage.getItem("grok_gateway_token") || "herdr_lan_token_k7";
+    let authToken = localStorage.getItem("grok_gateway_token") || "";
     let lastLogsText = "";
+    let logsInFlight = false;
 
     function toast(msg) {
       const el = document.getElementById("toast");
@@ -439,6 +440,8 @@
     }
 
     async function loadLogs() {
+      if (logsInFlight || document.hidden) return;
+      logsInFlight = true;
       try {
         const res = await api("GET", "/v1/logs");
         const lines = res.lines || [];
@@ -455,6 +458,8 @@
         }
       } catch {
         // silent on background poll
+      } finally {
+        logsInFlight = false;
       }
     }
 

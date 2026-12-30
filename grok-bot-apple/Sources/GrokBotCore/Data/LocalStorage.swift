@@ -134,8 +134,7 @@ public struct PersistedAppState: Codable, Sendable {
 
 public final class GrokLocalStorage: @unchecked Sendable {
     private let fileURL: URL
-    private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
+    private let lock = NSLock()
 
     public init(customDirectory: URL? = nil) {
         let baseDir: URL
@@ -151,14 +150,16 @@ public final class GrokLocalStorage: @unchecked Sendable {
     }
 
     public func load() -> PersistedAppState? {
+        lock.lock()
+        defer { lock.unlock() }
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? decoder.decode(PersistedAppState.self, from: data)
+        return try? JSONDecoder().decode(PersistedAppState.self, from: data)
     }
 
     public func save(_ state: PersistedAppState) {
-        guard let data = try? encoder.encode(state) else { return }
-        let tmp = fileURL.appendingPathExtension("tmp")
-        try? data.write(to: tmp, options: .atomic)
-        _ = try? FileManager.default.replaceItemAt(fileURL, withItemAt: tmp)
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        try? data.write(to: fileURL, options: .atomic)
     }
 }

@@ -59,17 +59,36 @@ object AppUpdateManager {
         get() = BuildConfig.VERSION_NAME
 
     fun isNewerVersion(remote: String, current: String = currentVersion): Boolean {
-        fun parts(raw: String): List<Int> {
-            val clean = raw.trim().removePrefix("v").removePrefix("V").substringBefore("-")
-            return clean.split(".").map { it.toIntOrNull() ?: 0 }
+        data class SemVer(val core: List<Int>, val pre: List<String>?)
+        fun parse(raw: String): SemVer {
+            var s = raw.trim().removePrefix("v").removePrefix("V").substringBefore("+")
+            val dash = s.indexOf("-")
+            val pre = if (dash >= 0) s.substring(dash + 1).split(".") else null
+            if (dash >= 0) s = s.substring(0, dash)
+            return SemVer(s.split(".").map { it.toIntOrNull() ?: 0 }, pre)
         }
-        val r = parts(remote)
-        val c = parts(current)
-        val n = maxOf(r.size, c.size)
+        val r = parse(remote)
+        val c = parse(current)
+        val n = maxOf(r.core.size, c.core.size)
         for (i in 0 until n) {
-            val rv = r.getOrElse(i) { 0 }
-            val cv = c.getOrElse(i) { 0 }
+            val rv = r.core.getOrElse(i) { 0 }
+            val cv = c.core.getOrElse(i) { 0 }
             if (rv != cv) return rv > cv
+        }
+        if (r.pre == null && c.pre == null) return false
+        if (r.pre == null) return true
+        if (c.pre == null) return false
+        val m = maxOf(r.pre.size, c.pre.size)
+        for (i in 0 until m) {
+            val a = r.pre.getOrNull(i) ?: return false
+            val b = c.pre.getOrNull(i) ?: return true
+            if (a == b) continue
+            val ai = a.toIntOrNull()
+            val bi = b.toIntOrNull()
+            if (ai != null && bi != null) return ai > bi
+            if (ai != null) return false
+            if (bi != null) return true
+            return a > b
         }
         return false
     }

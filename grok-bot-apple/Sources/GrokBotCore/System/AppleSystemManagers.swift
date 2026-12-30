@@ -119,9 +119,15 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
     private var recordingStartedAt: Date = Date()
     private var lastLoudAt: Date = Date()
     private var speechDetected: Bool = false
+    private var recordingGeneration: Int = 0
+    #if os(iOS)
+    private var interruptionObserver: NSObjectProtocol?
+    #endif
 
     public private(set) var currentSpeakingId: String?
     public private(set) var isRecording: Bool = false
+    public private(set) var currentRecordingExt: String = "m4a"
+    public private(set) var lastCapturedRecordingExt: String = "m4a"
 
     public var onSpeakingChanged: ((String?) -> Void)?
     public var onListeningChanged: ((Bool) -> Void)?
@@ -131,6 +137,37 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
     public override init() {
         super.init()
         synthesizer.delegate = self
+        #if os(iOS)
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let self else { return }
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            if type == .began {
+                self.stopRecording(submit: false)
+            }
+        }
+        #endif
+    }
+
+    deinit {
+        vadTimer?.invalidate()
+        #if os(iOS)
+        if let obs = interruptionObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        #endif
+    }
+
+    private func deactivateAudioSessionIfIdle() {
+        #if os(iOS)
+        if !isRecording && !synthesizer.isSpeaking {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        #endif
     }
 
     public func toggleSpeak(messageId: String, rawMarkdown: String) -> Bool {
@@ -143,9 +180,13 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
 
     @discardableResult
     public func speak(utteranceId: String, text: String) -> Bool {
-        stopSpeaking()
         let cleaned = sanitizeForSpeech(text)
         guard !cleaned.isEmpty else { return false }
+
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        currentSpeakingId = nil
 
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothA2DP])
@@ -156,8 +197,8 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.04
         currentSpeakingId = utteranceId
-        onSpeakingChanged?(utteranceId)
         synthesizer.speak(utterance)
+        onSpeakingChanged?(utteranceId)
         return true
     }
 
@@ -165,33 +206,43 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
+        let hadSpeaking = currentSpeakingId != nil
         currentSpeakingId = nil
-        onSpeakingChanged?(nil)
+        if hadSpeaking {
+            onSpeakingChanged?(nil)
+        }
+        deactivateAudioSessionIfIdle()
     }
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        DispatchQueue.main.async {
-            self.currentSpeakingId = nil
-            self.onSpeakingChanged?(nil)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.currentSpeakingId != nil {
+                self.currentSpeakingId = nil
+                self.onSpeakingChanged?(nil)
+            }
+            self.deactivateAudioSessionIfIdle()
         }
     }
 
     public func startRecording() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.recordingGeneration += 1
+            let gen = self.recordingGeneration
             self.stopSpeaking()
             self.stopRecording(submit: false)
 
             #if os(iOS)
             switch AVAudioApplication.shared.recordPermission {
             case .granted:
-                self.beginActualRecording()
+                if gen == self.recordingGeneration { self.beginActualRecording() }
             case .denied:
                 self.onError?("麦克风权限未开启，请到 iPhone 设置 → Grok Bot 中打开麦克风")
             case .undetermined:
                 AVAudioApplication.requestRecordPermission { [weak self] granted in
                     DispatchQueue.main.async {
-                        guard let self else { return }
+                        guard let self, gen == self.recordingGeneration else { return }
                         if granted {
                             self.beginActualRecording()
                         } else {
@@ -200,18 +251,18 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
                     }
                 }
             @unknown default:
-                self.beginActualRecording()
+                if gen == self.recordingGeneration { self.beginActualRecording() }
             }
             #elseif os(macOS)
             switch AVCaptureDevice.authorizationStatus(for: .audio) {
             case .authorized:
-                self.beginActualRecording()
+                if gen == self.recordingGeneration { self.beginActualRecording() }
             case .denied, .restricted:
                 self.onError?("麦克风权限未开启，请在系统设置 → 隐私与安全性 → 麦克风中允许 Grok Bot")
             case .notDetermined:
                 AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
                     DispatchQueue.main.async {
-                        guard let self else { return }
+                        guard let self, gen == self.recordingGeneration else { return }
                         if granted {
                             self.beginActualRecording()
                         } else {
@@ -220,7 +271,7 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
                     }
                 }
             @unknown default:
-                self.beginActualRecording()
+                if gen == self.recordingGeneration { self.beginActualRecording() }
             }
             #else
             self.beginActualRecording()
@@ -237,7 +288,7 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
                 mode: .default,
                 options: [.defaultToSpeaker, .allowBluetoothA2DP]
             )
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try session.setActive(true)
         } catch {
             do {
                 try session.setCategory(.record, mode: .default)
@@ -261,6 +312,7 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
         ]
 
         if startRecorder(url: aacURL, settings: aacSettings) {
+            currentRecordingExt = "m4a"
             return
         }
 
@@ -276,9 +328,12 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
             AVLinearPCMIsBigEndianKey: false
         ]
 
-        if !startRecorder(url: wavURL, settings: wavSettings) {
-            self.onError?("无法启动麦克风录音，请确认未被其他应用占用后重试")
+        if startRecorder(url: wavURL, settings: wavSettings) {
+            currentRecordingExt = "wav"
+            return
         }
+        currentRecordingExt = "m4a"
+        self.onError?("无法启动麦克风录音，请确认未被其他应用占用后重试")
     }
 
     private func startRecorder(url: URL, settings: [String: Any]) -> Bool {
@@ -337,9 +392,11 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
         if wasRecording {
             rec?.stop()
             onListeningChanged?(false)
+            deactivateAudioSessionIfIdle()
         }
 
         if submit, let url, let data = try? Data(contentsOf: url), data.count > 1024 {
+            lastCapturedRecordingExt = currentRecordingExt
             try? FileManager.default.removeItem(at: url)
             onAudioCaptured?(data)
         } else if let url {

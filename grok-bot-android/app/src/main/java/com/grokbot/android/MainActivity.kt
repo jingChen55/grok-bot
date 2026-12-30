@@ -251,7 +251,9 @@ class MainActivity : FragmentActivity() {
         if (isTextLike) {
             val snippet = runCatching {
                 contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                    reader.readText().take(1200).trim()
+                    val buf = CharArray(4096)
+                    val n = reader.read(buf)
+                    if (n > 0) String(buf, 0, n).take(1200).trim() else ""
                 }
             }.getOrNull()
             if (!snippet.isNullOrBlank()) {

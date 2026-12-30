@@ -56,12 +56,20 @@ public enum AppUpdateState: Equatable, Sendable {
     case checking
     case upToDate(current: String, latestTag: String)
     case available(AppReleaseInfo)
-    case installing(String)
+    case installing(String, AppReleaseInfo)
     case failed(String)
 
     public var availableRelease: AppReleaseInfo? {
-        if case .available(let info) = self { return info }
-        return nil
+        switch self {
+        case .available(let info): return info
+        case .installing(_, let info): return info
+        default: return nil
+        }
+    }
+
+    public var isInstalling: Bool {
+        if case .installing = self { return true }
+        return false
     }
 }
 
@@ -81,24 +89,44 @@ private struct GHReleaseDTO: Decodable {
 
 public enum AppUpdateManager {
 
-    /// Compare semantic versions (e.g. "v1.2.0" > "1.0.0").
+    /// Strict SemVer 2.0 comparison (handles prerelease tags like 1.2.0-beta < 1.2.0).
     public static func isNewerVersion(remote: String, current: String) -> Bool {
-        func parts(_ raw: String) -> [Int] {
-            let clean = raw
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
-                .components(separatedBy: "-").first ?? "0"
-            return clean.split(separator: ".").map { Int($0) ?? 0 }
+        func parse(_ raw: String) -> (core: [Int], prerelease: [String]?) {
+            var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if s.hasPrefix("v") || s.hasPrefix("V") { s.removeFirst() }
+            if let plus = s.firstIndex(of: "+") { s = String(s[..<plus]) }
+            let parts = s.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+            let core = String(parts.first ?? "0").split(separator: ".").map { Int($0) ?? 0 }
+            let pre: [String]? = parts.count > 1 ? String(parts[1]).split(separator: ".").map(String.init) : nil
+            return (core, pre)
         }
-        let r = parts(remote)
-        let c = parts(current)
-        let n = max(r.count, c.count)
+        let r = parse(remote)
+        let c = parse(current)
+        let n = max(r.core.count, c.core.count)
         for i in 0..<n {
-            let rv = i < r.count ? r[i] : 0
-            let cv = i < c.count ? c[i] : 0
+            let rv = i < r.core.count ? r.core[i] : 0
+            let cv = i < c.core.count ? c.core[i] : 0
             if rv != cv { return rv > cv }
         }
-        return false
+        // Same core version: release without prerelease > prerelease
+        switch (r.prerelease, c.prerelease) {
+        case (nil, nil): return false
+        case (nil, _): return true
+        case (_, nil): return false
+        case (let rp?, let cp?):
+            let m = max(rp.count, cp.count)
+            for i in 0..<m {
+                if i >= rp.count { return false }
+                if i >= cp.count { return true }
+                let a = rp[i], b = cp[i]
+                if a == b { continue }
+                if let ai = Int(a), let bi = Int(b) { return ai > bi }
+                if Int(a) != nil { return false }
+                if Int(b) != nil { return true }
+                return a > b
+            }
+            return false
+        }
     }
 
     public static func fetchLatestRelease(repo: String = AppVersion.githubRepo) async throws -> AppReleaseInfo? {
@@ -233,11 +261,26 @@ public enum AppUpdateManager {
         let sourcePath = extractedApp.path.replacingOccurrences(of: "'", with: "'\\''")
         let cleanupPath = workDir.path.replacingOccurrences(of: "'", with: "'\\''")
         let script = """
-        while kill -0 \(pid) 2>/dev/null; do sleep 0.25; done
-        rm -rf '\(targetPath)'
-        mv '\(sourcePath)' '\(targetPath)'
-        xattr -dr com.apple.quarantine '\(targetPath)' 2>/dev/null || true
-        open '\(targetPath)'
+        i=0
+        while kill -0 \(pid) 2>/dev/null && [ "$i" -lt 120 ]; do sleep 0.25; i=$((i+1)); done
+        cp -R '\(targetPath)' '\(targetPath).bak' 2>/dev/null || true
+        if mv '\(sourcePath)' '\(targetPath).new' 2>/dev/null; then
+          rm -rf '\(targetPath)'
+          if mv '\(targetPath).new' '\(targetPath)'; then
+            xattr -dr com.apple.quarantine '\(targetPath)' 2>/dev/null || true
+            open '\(targetPath)'
+            rm -rf '\(targetPath).bak'
+          else
+            cp -R '\(targetPath).bak' '\(targetPath)' 2>/dev/null || true
+            rm -rf '\(targetPath).bak'
+          fi
+        else
+          rm -rf '\(targetPath)'
+          mv '\(sourcePath)' '\(targetPath)' 2>/dev/null || cp -R '\(targetPath).bak' '\(targetPath)' 2>/dev/null || true
+          xattr -dr com.apple.quarantine '\(targetPath)' 2>/dev/null || true
+          open '\(targetPath)'
+          rm -rf '\(targetPath).bak'
+        fi
         rm -rf '\(cleanupPath)'
         """
 

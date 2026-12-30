@@ -48,6 +48,11 @@ object ApprovalNotificationManager {
     const val EXTRA_DECISION = "extra_decision"
     const val ACTION_APPROVAL_DECISION = "com.grokbot.android.ACTION_APPROVAL_DECISION"
 
+    @Volatile
+    private var appContextRef: Context? = null
+
+    private fun safeNotifId(approvalId: String): Int = approvalId.hashCode() and 0x7fffffff
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -65,6 +70,7 @@ object ApprovalNotificationManager {
     }
 
     fun showApprovalNotification(context: Context, request: ApprovalRequest): Boolean {
+        appContextRef = context.applicationContext
         ensureChannel(context)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -75,7 +81,7 @@ object ApprovalNotificationManager {
             if (!granted) return false
         }
 
-        val notifId = request.id.hashCode()
+        val notifId = safeNotifId(request.id)
 
         val openDetailIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -136,7 +142,13 @@ object ApprovalNotificationManager {
     }
 
     fun cancel(context: Context, approvalId: String) {
-        NotificationManagerCompat.from(context).cancel(approvalId.hashCode())
+        appContextRef = context.applicationContext
+        NotificationManagerCompat.from(context).cancel(safeNotifId(approvalId))
+    }
+
+    fun cancelInApp(approvalId: String) {
+        val ctx = appContextRef ?: return
+        NotificationManagerCompat.from(ctx).cancel(safeNotifId(approvalId))
     }
 }
 

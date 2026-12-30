@@ -383,13 +383,21 @@ class OkHttpPcGatewayClient(
     @Volatile
     private var lastReachableBaseUrl: String? = null
 
+    @Volatile
+    private var lastReachableConfigUrl: String? = null
+
+    private fun validCachedBase(config: ConnectionConfig): String? {
+        val primary = config.baseUrl.trim().trimEnd('/')
+        val cached = lastReachableBaseUrl ?: return null
+        if (lastReachableConfigUrl != primary) return null
+        return cached.takeIf { it == primary || it == LOCALHOST_BRIDGE_URL }
+    }
+
     private fun candidateBaseUrls(config: ConnectionConfig): List<String> {
         val primary = config.baseUrl.trim().trimEnd('/')
         val list = mutableListOf<String>()
-        lastReachableBaseUrl?.let { cached ->
-            if (cached == primary || cached == LOCALHOST_BRIDGE_URL) {
-                list.add(cached)
-            }
+        validCachedBase(config)?.let { cached ->
+            if (cached !in list) list.add(cached)
         }
         if (primary.isNotEmpty() && primary !in list) list.add(primary)
         // Automatic USB adb-reverse fallback when phone is wired to Mac!
@@ -401,11 +409,13 @@ class OkHttpPcGatewayClient(
         config: ConnectionConfig,
         block: (baseUrl: String) -> T
     ): T {
+        val primary = config.baseUrl.trim().trimEnd('/')
         var lastError: Throwable? = null
         for (base in candidateBaseUrls(config)) {
             try {
                 val res = block(base)
                 lastReachableBaseUrl = base
+                lastReachableConfigUrl = primary
                 return res
             } catch (e: IOException) {
                 lastError = e
@@ -438,7 +448,7 @@ class OkHttpPcGatewayClient(
         sessionId: String,
         request: SendMessageRequest
     ): Flow<GatewayEvent> = callbackFlow {
-        val base = lastReachableBaseUrl ?: config.baseUrl.trim().trimEnd('/')
+        val base = validCachedBase(config) ?: config.baseUrl.trim().trimEnd('/')
         val url = "$base/v1/sessions/$sessionId/messages:stream"
         val payload = json.encodeToString(request).toRequestBody(jsonMediaType)
         val httpReq = buildRequest(config, url)

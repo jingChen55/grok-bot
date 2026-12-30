@@ -17,13 +17,18 @@ set -euo pipefail
 
 REPO_RAW_BASE="${GROK_REPO_RAW_BASE:-https://raw.githubusercontent.com/jingChen55/grok-bot/main/pc-gateway}"
 INSTALL_HOME="${GROK_GATEWAY_HOME:-$HOME/.grok-bot-gateway}"
+# Safety guard: never allow empty, root, or home directory as INSTALL_HOME
+if [ -z "$INSTALL_HOME" ] || [ "$INSTALL_HOME" = "/" ] || [ "$INSTALL_HOME" = "$HOME" ]; then
+  echo "❌ 非法的 GROK_GATEWAY_HOME: '${INSTALL_HOME}'"
+  exit 1
+fi
 APP_DIR="${INSTALL_HOME}/app"
 LOG_DIR="${INSTALL_HOME}/logs"
 CONFIG_FILE="${INSTALL_HOME}/config.json"
 BIN_DIR="$HOME/.local/bin"
 CLI_BIN="${BIN_DIR}/grok-gateway"
 PORT="${GROK_GATEWAY_PORT:-8787}"
-TOKEN="${GROK_GATEWAY_TOKEN:-herdr_lan_token_k7}"
+TOKEN="${GROK_GATEWAY_TOKEN:-}"
 CODE_ROOT="${GROK_CODE_ROOT:-$HOME/code}"
 
 OS_TYPE="$(uname -s)"
@@ -64,18 +69,23 @@ chmod +x "${APP_DIR}/server.mjs"
 
 # Create persistent config.json only if not already present (preserves user settings on upgrade)
 if [ ! -f "${CONFIG_FILE}" ]; then
-  cat > "${CONFIG_FILE}" <<EOF
-{
-  "port": ${PORT},
-  "host": "0.0.0.0",
-  "token": "${TOKEN}",
-  "codeRoot": "${CODE_ROOT}"
-}
-EOF
+  if [ -z "$TOKEN" ]; then
+    TOKEN="grok_$("$NODE_BIN" -e 'console.log(require("crypto").randomBytes(12).toString("hex"))')"
+  fi
+  CFG_PORT="$PORT" CFG_TOKEN="$TOKEN" CFG_CODE_ROOT="$CODE_ROOT" CFG_FILE="$CONFIG_FILE" "$NODE_BIN" -e '
+    const fs = require("fs");
+    const cfg = {
+      port: Number(process.env.CFG_PORT || 8787),
+      host: "0.0.0.0",
+      token: process.env.CFG_TOKEN,
+      codeRoot: process.env.CFG_CODE_ROOT
+    };
+    fs.writeFileSync(process.env.CFG_FILE, JSON.stringify(cfg, null, 2), { encoding: "utf8", mode: 0o600 });
+  '
   echo "==> 已生成默认配置: ${CONFIG_FILE}"
 else
-  PORT="$("$NODE_BIN" -e "const c=JSON.parse(require('fs').readFileSync('${CONFIG_FILE}','utf8')); console.log(c.port||8787)")"
-  TOKEN="$("$NODE_BIN" -e "const c=JSON.parse(require('fs').readFileSync('${CONFIG_FILE}','utf8')); console.log(c.token||'herdr_lan_token_k7')")"
+  PORT="$(CFG_FILE="$CONFIG_FILE" "$NODE_BIN" -e 'const fs=require("fs");const c=JSON.parse(fs.readFileSync(process.env.CFG_FILE,"utf8"));console.log(c.port||8787)')"
+  TOKEN="$(CFG_FILE="$CONFIG_FILE" "$NODE_BIN" -e 'const fs=require("fs");const c=JSON.parse(fs.readFileSync(process.env.CFG_FILE,"utf8"));console.log(c.token||"herdr_lan_token_k7")')"
   echo "==> 保留已有配置: ${CONFIG_FILE} (port=${PORT})"
 fi
 
@@ -186,7 +196,11 @@ case "$cmd" in
     curl -fsSL "${RAW_BASE}/public/index.html" -o "${APP_DIR}/public/index.html.tmp"
     mv "${APP_DIR}/server.mjs.tmp" "${APP_DIR}/server.mjs"
     mv "${APP_DIR}/public/index.html.tmp" "${APP_DIR}/public/index.html"
-    curl -fsSL "${RAW_BASE}/pi-mobile-bridge.ts" -o "${APP_DIR}/pi-mobile-bridge.ts" 2>/dev/null || true
+    if curl -fsSL "${RAW_BASE}/pi-mobile-bridge.ts" -o "${APP_DIR}/pi-mobile-bridge.ts.tmp" 2>/dev/null; then
+      mv "${APP_DIR}/pi-mobile-bridge.ts.tmp" "${APP_DIR}/pi-mobile-bridge.ts"
+    else
+      rm -f "${APP_DIR}/pi-mobile-bridge.ts.tmp"
+    fi
     chmod +x "${APP_DIR}/server.mjs"
     if [ "$OS_TYPE" = "Darwin" ]; then
       launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
@@ -203,6 +217,10 @@ case "$cmd" in
     fi
     ;;
   uninstall)
+    if [ -z "${INSTALL_HOME:-}" ] || [ "${INSTALL_HOME}" = "/" ] || [ "${INSTALL_HOME}" = "$HOME" ]; then
+      echo "❌ 拒绝卸载非法路径: '${INSTALL_HOME}'"
+      exit 1
+    fi
     if [ "$OS_TYPE" = "Darwin" ]; then
       launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
       rm -f "$PLIST"
@@ -229,15 +247,23 @@ if [ "$OS_TYPE" = "Darwin" ]; then
   PLIST="$HOME/Library/LaunchAgents/${LABEL}.plist"
   mkdir -p "$HOME/Library/LaunchAgents"
 
-  # Stop any existing launchd agent or ad-hoc process listening on PORT
+  # Stop any existing launchd agent or verified ad-hoc gateway process listening on PORT
   launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
   if command -v lsof >/dev/null 2>&1; then
     OLD_PIDS="$(lsof -tiTCP:${PORT} -sTCP:LISTEN 2>/dev/null || true)"
-    if [ -n "$OLD_PIDS" ]; then
-      echo "==> 停止端口 ${PORT} 上旧的临时网关进程 (${OLD_PIDS})..."
-      kill $OLD_PIDS 2>/dev/null || true
-      sleep 0.6
-    fi
+    for pid in $OLD_PIDS; do
+      CMDLINE="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+      case "$CMDLINE" in
+        *server.mjs*|*grok-bot-gateway*)
+          echo "==> 停止端口 ${PORT} 上旧的临时网关进程 (${pid})..."
+          kill "$pid" 2>/dev/null || true
+          ;;
+        *)
+          echo "⚠️ 端口 ${PORT} 被非网关进程占用 (PID ${pid}): ${CMDLINE}"
+          ;;
+      esac
+    done
+    sleep 0.6
   fi
 
   cat > "${PLIST}" <<EOF

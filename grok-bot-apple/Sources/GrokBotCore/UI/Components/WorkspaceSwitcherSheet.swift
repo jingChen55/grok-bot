@@ -34,6 +34,7 @@ struct WorkspaceSwitcherSheet: View {
     @StateObject private var pathInput = LocalValue("")
     @StateObject private var isAdding = LocalValue(false)
     @StateObject private var showFolderImporter = LocalValue(false)
+    @StateObject private var pendingDeleteWorkspace = LocalValue<PcWorkspace?>(nil)
 
     private var trimmedQuery: String {
         searchQuery.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -106,6 +107,28 @@ struct WorkspaceSwitcherSheet: View {
             allowsMultipleSelection: false
         ) { result in
             handleFolderImport(result)
+        }
+        .confirmationDialog(
+            "移除自定义工作区？",
+            isPresented: Binding(
+                get: { pendingDeleteWorkspace.value != nil },
+                set: { if !$0 { pendingDeleteWorkspace.value = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let target = pendingDeleteWorkspace.value {
+                Button("移除 \(target.name)", role: .destructive) {
+                    pendingDeleteWorkspace.value = nil
+                    Task { @MainActor in
+                        await store.removeCustomWorkspace(target.id)
+                    }
+                }
+            }
+            Button("取消", role: .cancel) {
+                pendingDeleteWorkspace.value = nil
+            }
+        } message: {
+            Text("仅从 Grok Bot 工作区列表移除，不会删除你磁盘上的真实文件夹。")
         }
     }
 
@@ -514,9 +537,7 @@ struct WorkspaceSwitcherSheet: View {
 
                 if ws.isCustom == true {
                     Button {
-                        Task { @MainActor in
-                            await store.removeCustomWorkspace(ws.id)
-                        }
+                        pendingDeleteWorkspace.value = ws
                     } label: {
                         Image(systemName: "trash")
                             .font(.system(size: 11.5, weight: .semibold))
@@ -617,10 +638,13 @@ struct WorkspaceSwitcherSheet: View {
             guard let url = urls.first else { return }
             let accessed = url.startAccessingSecurityScopedResource()
             let folderPath = url.path
-            if accessed { url.stopAccessingSecurityScopedResource() }
-            guard !folderPath.isEmpty else { return }
+            guard !folderPath.isEmpty else {
+                if accessed { url.stopAccessingSecurityScopedResource() }
+                return
+            }
             isAdding.value = true
             Task { @MainActor in
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 await store.addCustomWorkspace(path: folderPath)
                 isAdding.value = false
             }
