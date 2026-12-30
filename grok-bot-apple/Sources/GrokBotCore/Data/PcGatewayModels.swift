@@ -107,6 +107,7 @@ public struct PcWorkspace: Identifiable, Codable, Equatable, Sendable {
     public var path: String
     public var gitBranch: String
     public var paneRef: String
+    public var isCustom: Bool?
 
     public init(
         id: String,
@@ -114,7 +115,8 @@ public struct PcWorkspace: Identifiable, Codable, Equatable, Sendable {
         name: String,
         path: String,
         gitBranch: String = "main",
-        paneRef: String = "herdr:p_84a1"
+        paneRef: String = "herdr:p_84a1",
+        isCustom: Bool? = nil
     ) {
         self.id = id
         self.computerId = computerId
@@ -122,7 +124,19 @@ public struct PcWorkspace: Identifiable, Codable, Equatable, Sendable {
         self.path = path
         self.gitBranch = gitBranch
         self.paneRef = paneRef
+        self.isCustom = isCustom
     }
+}
+
+public struct PcWorkspaceListResponse: Codable, Sendable {
+    public var codeRoot: String?
+    public var workspaces: [PcWorkspace]
+}
+
+public struct PcWorkspaceMutationResponse: Codable, Sendable {
+    public var ok: Bool?
+    public var workspace: PcWorkspace?
+    public var workspaces: [PcWorkspace]?
 }
 
 public struct GatewayHealthResponse: Codable, Sendable {

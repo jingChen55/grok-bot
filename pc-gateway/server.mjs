@@ -16,6 +16,9 @@
  *   GET  /v1/pulse
  *   POST /v1/aurora/enhance
  *   POST /v1/aurora/generate
+ *   GET  /v1/workspaces
+ *   POST /v1/workspaces
+ *   DELETE /v1/workspaces/:id
  */
 
 import http from "node:http";
@@ -33,6 +36,49 @@ const CONFIG_DIR = process.env.GROK_GATEWAY_HOME || path.join(os.homedir(), ".gr
 const CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
 const WEB_INDEX_FILE = path.join(__dirname, "public", "index.html");
 
+function expandHomePath(input) {
+  const raw = String(input || "").trim();
+  if (!raw) return "";
+  if (raw === "~") return os.homedir();
+  if (raw.startsWith("~/") || raw.startsWith("~\\")) {
+    return path.join(os.homedir(), raw.slice(2));
+  }
+  return raw;
+}
+
+function normalizePathKey(input) {
+  const resolved = path.resolve(String(input || ""));
+  const trimmed = resolved.length > 1 ? resolved.replace(/[\\/]+$/, "") : resolved;
+  return process.platform === "darwin" || process.platform === "win32"
+    ? trimmed.toLowerCase()
+    : trimmed;
+}
+
+function normalizeCustomWorkspaces(input) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of input) {
+    if (!item || typeof item !== "object") continue;
+    const rawPath = typeof item.path === "string" ? item.path.trim() : "";
+    if (!rawPath) continue;
+    const resolved = path.resolve(expandHomePath(rawPath));
+    const key = normalizePathKey(resolved);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rawName = typeof item.name === "string" ? item.name.trim() : "";
+    out.push({
+      path: resolved,
+      name: rawName || path.basename(resolved) || resolved,
+    });
+  }
+  return out;
+}
+
+function customWorkspaceId(fullPath) {
+  return `ws-custom-${crypto.createHash("sha1").update(normalizePathKey(fullPath)).digest("hex").slice(0, 8)}`;
+}
+
 function loadRuntimeConfig() {
   let fileCfg = {};
   try {
@@ -43,10 +89,12 @@ function loadRuntimeConfig() {
     // ignore malformed file
   }
   return {
+    ...fileCfg,
     port: Number(process.env.GROK_GATEWAY_PORT || fileCfg.port || 8787),
     host: process.env.GROK_GATEWAY_HOST || fileCfg.host || "0.0.0.0",
     token: process.env.GROK_GATEWAY_TOKEN || fileCfg.token || "herdr_lan_token_k7",
     codeRoot: process.env.GROK_CODE_ROOT || fileCfg.codeRoot || path.join(os.homedir(), "code"),
+    customWorkspaces: normalizeCustomWorkspaces(fileCfg.customWorkspaces),
   };
 }
 
@@ -59,6 +107,7 @@ let CODE_ROOT = runtimeConfig.codeRoot;
 function saveRuntimeConfig(next) {
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
   runtimeConfig = { ...runtimeConfig, ...next };
+  runtimeConfig.customWorkspaces = normalizeCustomWorkspaces(runtimeConfig.customWorkspaces);
   TOKEN = runtimeConfig.token;
   CODE_ROOT = runtimeConfig.codeRoot;
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(runtimeConfig, null, 2), "utf8");
@@ -223,8 +272,83 @@ function discoverAgents() {
   };
 }
 
+function getGitWorkspaceMetadata(fullPath) {
+  try {
+    const out = execFileSync(
+      "git",
+      ["-C", fullPath, "status", "--porcelain=v1", "-b", "--untracked-files=no"],
+      {
+        encoding: "utf8",
+        timeout: 900,
+        stdio: ["ignore", "pipe", "ignore"],
+      }
+    );
+    const lines = out.split("\n").filter((line) => line.length > 0);
+    let branch = "";
+    let gitDirty = false;
+    if (lines.length > 0 && lines[0].startsWith("## ")) {
+      const header = lines[0].slice(3).trim();
+      if (header.startsWith("No commits yet on ")) {
+        branch = header.slice("No commits yet on ".length).trim();
+      } else if (header.startsWith("Initial commit on ")) {
+        branch = header.slice("Initial commit on ".length).trim();
+      } else if (header.startsWith("HEAD (no branch)")) {
+        branch = "HEAD";
+      } else {
+        branch = header.split("...")[0].split(" [")[0].trim();
+      }
+      gitDirty = lines.slice(1).some((line) => line.slice(0, 2).trim().length > 0);
+    } else {
+      branch = execFileSync("git", ["-C", fullPath, "rev-parse", "--abbrev-ref", "HEAD"], {
+        encoding: "utf8",
+        timeout: 900,
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+      gitDirty = lines.length > 0;
+    }
+    return { branch: branch || "HEAD", gitDirty };
+  } catch {
+    return { branch: "local", gitDirty: false };
+  }
+}
+
 function discoverWorkspaces() {
   const list = [];
+  const seenPaths = new Set();
+
+  const appendWorkspace = (id, name, fullPath, isCustom) => {
+    const key = normalizePathKey(fullPath);
+    if (!key || seenPaths.has(key)) return;
+    seenPaths.add(key);
+    const { branch, gitDirty } = getGitWorkspaceMetadata(fullPath);
+    const shortHash = crypto.createHash("sha1").update(fullPath).digest("hex").slice(0, 4);
+    list.push({
+      id,
+      computerId: COMPUTER_ID,
+      name,
+      path: fullPath,
+      gitBranch: branch,
+      paneRef: `herdr:p_${shortHash}`,
+      isCustom: Boolean(isCustom),
+      gitDirty,
+    });
+  };
+
+  for (const custom of runtimeConfig.customWorkspaces || []) {
+    const rawPath = expandHomePath(custom && custom.path);
+    if (!rawPath) continue;
+    const fullPath = path.resolve(rawPath);
+    try {
+      if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    const name = (custom && typeof custom.name === "string" && custom.name.trim())
+      ? custom.name.trim()
+      : (path.basename(fullPath) || fullPath);
+    appendWorkspace(customWorkspaceId(fullPath), name, fullPath, true);
+  }
+
   try {
     const entries = fs.readdirSync(CODE_ROOT, { withFileTypes: true });
     const priority = ["chrome-extension", "codex", "group-intelligence-site", "userscript"];
@@ -239,30 +363,11 @@ function discoverWorkspaces() {
         if (ib !== -1) return 1;
         return a.localeCompare(b);
       })
-      .slice(0, 8);
+      .slice(0, 24);
 
     dirs.forEach((name, index) => {
       const fullPath = path.join(CODE_ROOT, name);
-      let branch = "main";
-      try {
-        const b = execFileSync("git", ["-C", fullPath, "rev-parse", "--abbrev-ref", "HEAD"], {
-          encoding: "utf8",
-          timeout: 1200,
-          stdio: ["ignore", "pipe", "ignore"],
-        }).trim();
-        if (b) branch = b;
-      } catch {
-        branch = "local";
-      }
-      const shortHash = crypto.createHash("sha1").update(fullPath).digest("hex").slice(0, 4);
-      list.push({
-        id: `ws-${index + 1}`,
-        computerId: COMPUTER_ID,
-        name,
-        path: fullPath,
-        gitBranch: branch,
-        paneRef: `herdr:p_${shortHash}`,
-      });
+      appendWorkspace(`ws-${index + 1}`, name, fullPath, false);
     });
   } catch {
     // fallback
@@ -276,6 +381,8 @@ function discoverWorkspaces() {
       path: process.cwd(),
       gitBranch: "main",
       paneRef: "herdr:p_84a1",
+      isCustom: false,
+      gitDirty: false,
     });
   }
   return list;
@@ -426,7 +533,7 @@ function sendJson(res, status, data) {
     "Content-Length": Buffer.byteLength(body),
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Transport-Mode",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
   });
   res.end(body);
 }
@@ -1299,7 +1406,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Transport-Mode",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     });
     res.end();
     return;
@@ -1389,7 +1496,80 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { lines: LOG_BUFFER.slice(-120) });
     }
 
-    // 1d. POST /v1/system/adb-reverse (Map USB Android device port 8787 -> Mac)
+    // 1d. Workspaces: list, add custom directory, remove custom directory
+    if (req.method === "GET" && pathname === "/v1/workspaces") {
+      const discovery = getDiscovery(url.searchParams.get("refresh") === "1");
+      return sendJson(res, 200, {
+        codeRoot: CODE_ROOT,
+        workspaces: discovery.workspaces,
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/v1/workspaces") {
+      const body = await readJsonBody(req);
+      const rawPath = typeof body.path === "string" ? body.path.trim() : "";
+      if (!rawPath) {
+        return sendJson(res, 400, { error: "请输入要添加的文件夹路径" });
+      }
+      const resolved = path.resolve(expandHomePath(rawPath));
+      let exists = false;
+      try {
+        exists = fs.existsSync(resolved);
+      } catch {
+        exists = false;
+      }
+      if (!exists) {
+        return sendJson(res, 400, { error: `文件夹不存在：${resolved}` });
+      }
+      let isDirectory = false;
+      try {
+        isDirectory = fs.statSync(resolved).isDirectory();
+      } catch {
+        isDirectory = false;
+      }
+      if (!isDirectory) {
+        return sendJson(res, 400, { error: `该路径不是文件夹：${resolved}` });
+      }
+
+      const key = normalizePathKey(resolved);
+      const customList = normalizeCustomWorkspaces(runtimeConfig.customWorkspaces || []);
+      const providedName = typeof body.name === "string" ? body.name.trim() : "";
+      const existing = customList.find((item) => normalizePathKey(item.path) === key);
+      const finalName = providedName || (existing && existing.name) || path.basename(resolved) || resolved;
+      const nextCustom = existing
+        ? customList.map((item) =>
+            normalizePathKey(item.path) === key ? { path: resolved, name: finalName } : item
+          )
+        : [...customList, { path: resolved, name: finalName }];
+
+      saveRuntimeConfig({ customWorkspaces: nextCustom });
+      const discovery = getDiscovery(true);
+      const workspace =
+        discovery.workspaces.find((w) => w.isCustom && normalizePathKey(w.path) === key) ||
+        discovery.workspaces.find((w) => normalizePathKey(w.path) === key);
+      logInfo(`已添加自定义工作区: ${finalName} (${resolved})`);
+      return sendJson(res, 200, {
+        ok: true,
+        workspace,
+        workspaces: discovery.workspaces,
+      });
+    }
+
+    const workspaceDeleteMatch = pathname.match(/^\/v1\/workspaces\/([^/]+)$/);
+    if (req.method === "DELETE" && workspaceDeleteMatch) {
+      const workspaceId = decodeURIComponent(workspaceDeleteMatch[1]);
+      const customList = normalizeCustomWorkspaces(runtimeConfig.customWorkspaces || []);
+      const nextCustom = customList.filter((item) => customWorkspaceId(item.path) !== workspaceId);
+      if (nextCustom.length === customList.length) {
+        return sendJson(res, 404, { error: "未找到该自定义工作区" });
+      }
+      saveRuntimeConfig({ customWorkspaces: nextCustom });
+      const discovery = getDiscovery(true);
+      logInfo(`已移除自定义工作区: ${workspaceId}`);
+      return sendJson(res, 200, { ok: true, workspaces: discovery.workspaces });
+    }
+
+    // 1e. POST /v1/system/adb-reverse (Map USB Android device port 8787 -> Mac)
     if (req.method === "POST" && pathname === "/v1/system/adb-reverse") {
       const adbBin = whichBin("adb");
       if (!adbBin) {

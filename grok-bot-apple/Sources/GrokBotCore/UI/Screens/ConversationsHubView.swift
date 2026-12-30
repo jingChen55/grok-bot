@@ -4,6 +4,7 @@ public struct ConversationsHubView: View {
     @Environment(\.grokPalette) private var p
     @ObservedObject var store: GrokBotStore
     @StateObject private var searchQuery = LocalValue("")
+    @StateObject private var showWorkspaceSwitcher = LocalValue(false)
 
     private var filteredSessions: [ChatSessionSummary] {
         let q = searchQuery.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -20,13 +21,20 @@ public struct ConversationsHubView: View {
 
     private var pinnedSessions: [ChatSessionSummary] { filteredSessions.filter { $0.pinned } }
     private var recentSessions: [ChatSessionSummary] { filteredSessions.filter { !$0.pinned } }
+    private var activeWorkspace: PcWorkspace? {
+        guard let id = store.selectedProjectFilterId else { return nil }
+        return store.workspaces.first { $0.id == id }
+    }
+    private var quickWorkspaces: [PcWorkspace] {
+        Array(store.orderedWorkspaces.prefix(4))
+    }
 
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 header
                 searchField
-                projectRail
+                workspaceSwitcherBar
 
                 if !pinnedSessions.isEmpty {
                     GrokSectionHeader(title: "置顶", detail: "\(pinnedSessions.count)", icon: "pin.fill", tint: p.ember)
@@ -57,6 +65,12 @@ public struct ConversationsHubView: View {
             .padding(.bottom, 24)
         }
         .background(Color.clear)
+        .sheet(isPresented: $showWorkspaceSwitcher.value) {
+            WorkspaceSwitcherSheet(store: store, mode: .hubFilter) {
+                showWorkspaceSwitcher.value = false
+            }
+            .environment(\.grokPalette, p)
+        }
     }
 
     private var header: some View {
@@ -158,98 +172,128 @@ public struct ConversationsHubView: View {
                 .shadow(color: p.cardShadow, radius: 10, y: 4)
         )
         .padding(.horizontal, 20)
-        .padding(.bottom, 18)
+        .padding(.bottom, 12)
     }
 
-    private var projectRail: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            GrokSectionHeader(title: "工作区项目", detail: "\(store.workspaces.count + 1)", icon: "folder.fill", tint: p.cyan)
-                .padding(.horizontal, 20)
+    private var workspaceSwitcherBar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                showWorkspaceSwitcher.value = true
+            } label: {
+                HStack(spacing: 11) {
+                    Image(systemName: activeWorkspace == nil ? "square.stack.3d.up.fill" : "folder.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(p.cyan)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 7) {
+                            Text(activeWorkspace?.name ?? "全部工作区")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(p.ink1)
+                                .lineLimit(1)
+                            if let ws = activeWorkspace {
+                                Text(ws.gitBranch)
+                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                    .foregroundColor(p.ink2)
+                                    .padding(.horizontal, 5.5)
+                                    .padding(.vertical, 1.5)
+                                    .background(Capsule().fill(p.surface2.opacity(p.isDark ? 0.85 : 0.72)))
+                                    .overlay(Capsule().strokeBorder(p.hairline, lineWidth: 0.7))
+                                    .lineLimit(1)
+                            }
+                        }
+                        Text(activeWorkspaceSubtitle)
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .foregroundColor(p.ink3)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 5) {
+                        Text("切换工作区")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                    }
+                    .foregroundColor(p.ink2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .grokGlassCapsule(fill: p.surface2, border: p.hairlineStrong)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .background(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .fill(p.surface1.opacity(p.isDark ? 0.84 : 0.94))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                .strokeBorder(p.hairline, lineWidth: 0.85)
+                        )
+                        .shadow(color: p.cardShadow, radius: 8, y: 3)
+                )
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(GrokPressStyle(scale: 0.995, opacity: 0.88))
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 9) {
-                    let allSelected = store.selectedProjectFilterId == nil
-                    Button { store.selectedProjectFilterId = nil } label: {
-                        projectCard(
-                            title: "全部",
-                            subtitle: "\(store.sessions.count) 个会话",
-                            icon: "square.stack.3d.up.fill",
-                            selected: allSelected
-                        )
-                        .background(
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .fill(allSelected ? p.ctaBg : p.surface1.opacity(p.isDark ? 0.88 : 0.96))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                        .strokeBorder(allSelected ? p.specular : p.hairline, lineWidth: 0.8)
-                                )
-                        )
+                HStack(spacing: 7) {
+                    quickWorkspaceChip(title: "全部", selected: store.selectedProjectFilterId == nil) {
+                        store.selectedProjectFilterId = nil
                     }
-                    .buttonStyle(GrokPressStyle(scale: 0.97))
-
-                    ForEach(store.workspaces) { ws in
+                    ForEach(quickWorkspaces) { ws in
                         let selected = store.selectedProjectFilterId == ws.id
-                        let count = store.sessions.filter { $0.workspaceId == ws.id }.count
-                        HStack(spacing: 6) {
-                            Button {
-                                store.selectedProjectFilterId = selected ? nil : ws.id
-                            } label: {
-                                projectCard(
-                                    title: ws.name,
-                                    subtitle: "\(ws.gitBranch) · \(count)",
-                                    icon: "folder.fill",
-                                    selected: selected
-                                )
-                            }
-                            .buttonStyle(GrokPressStyle(scale: 0.97))
-
-                            Button {
-                                store.startNewChatInProject(ws.id)
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 11.5, weight: .bold))
-                                    .foregroundColor(selected ? p.ctaFg : p.ink2)
-                                    .frame(width: 24, height: 24)
-                                    .background(Circle().fill(selected ? p.ctaFg.opacity(0.18) : p.surface2.opacity(0.85)))
-                            }
-                            .buttonStyle(GrokPressStyle(scale: 0.9))
-                            .padding(.trailing, 10)
+                        quickWorkspaceChip(title: ws.name, selected: selected) {
+                            store.selectedProjectFilterId = selected ? nil : ws.id
+                            store.markWorkspaceUsed(ws.id)
+                            store.scheduleSave()
                         }
-                        .background(
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .fill(selected ? p.ctaBg : p.surface1.opacity(p.isDark ? 0.88 : 0.96))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                        .strokeBorder(selected ? p.specular : p.hairline, lineWidth: 0.8)
-                                )
-                        )
                     }
+                    Button {
+                        showWorkspaceSwitcher.value = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 9.5, weight: .bold))
+                            Text("管理")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundColor(p.cyan)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .grokGlassCapsule(fill: p.cyanSoft, border: p.cyan.opacity(0.25))
+                    }
+                    .buttonStyle(GrokPressStyle(scale: 0.94))
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 3)
             }
-            .padding(.bottom, 16)
         }
+        .padding(.bottom, 16)
     }
 
-    private func projectCard(title: String, subtitle: String, icon: String, selected: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundColor(selected ? p.ctaFg : p.cyan)
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(selected ? p.ctaFg : p.ink1)
-                    .lineLimit(1)
-            }
-            Text(subtitle)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundColor(selected ? p.ctaFg.opacity(0.75) : p.ink3)
-                .lineLimit(1)
+    private var activeWorkspaceSubtitle: String {
+        if let ws = activeWorkspace {
+            return "\(abbreviatedWorkspacePath(ws.path)) · \(filteredSessions.count) 个会话"
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        return "\(store.sessions.count) 个会话 · \(store.workspaces.count) 个工作区"
+    }
+
+    private func quickWorkspaceChip(
+        title: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundColor(selected ? p.ctaFg : p.ink2)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(selected ? p.ctaBg : p.surface1.opacity(p.isDark ? 0.72 : 0.92)))
+                .overlay(Capsule().strokeBorder(selected ? p.specular.opacity(0.35) : p.hairline, lineWidth: 0.75))
+        }
+        .buttonStyle(GrokPressStyle(scale: 0.95))
     }
 
     private var emptyState: some View {

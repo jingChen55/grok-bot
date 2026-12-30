@@ -18,6 +18,8 @@ public struct PersistedAppState: Codable, Sendable {
     public var sessionMessages: [String: [ChatMessage]]
     public var memories: [MemoryItem]
     public var auroraArtworks: [AuroraArtwork]
+    public var pinnedWorkspaceIds: [String]
+    public var recentWorkspaceIds: [String]
 
     public init(
         themeModeRaw: String = "OLED",
@@ -36,7 +38,9 @@ public struct PersistedAppState: Codable, Sendable {
         sessions: [ChatSessionSummary] = [],
         sessionMessages: [String: [ChatMessage]] = [:],
         memories: [MemoryItem] = [],
-        auroraArtworks: [AuroraArtwork] = []
+        auroraArtworks: [AuroraArtwork] = [],
+        pinnedWorkspaceIds: [String] = [],
+        recentWorkspaceIds: [String] = []
     ) {
         self.themeModeRaw = themeModeRaw
         self.connectionConfig = connectionConfig
@@ -55,6 +59,76 @@ public struct PersistedAppState: Codable, Sendable {
         self.sessionMessages = sessionMessages
         self.memories = memories
         self.auroraArtworks = auroraArtworks
+        self.pinnedWorkspaceIds = pinnedWorkspaceIds
+        self.recentWorkspaceIds = recentWorkspaceIds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case themeModeRaw
+        case connectionConfig
+        case selectedComputerId
+        case selectedAgentId
+        case selectedWorkspaceId
+        case thinkingEnabled
+        case deepSearchEnabled
+        case requireApprovalForHighRisk
+        case autoApproveReadOnly
+        case memoryEnabled
+        case directnessX
+        case depthY
+        case activeSessionId
+        case sessions
+        case sessionMessages
+        case memories
+        case auroraArtworks
+        case pinnedWorkspaceIds
+        case recentWorkspaceIds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        themeModeRaw = try container.decodeIfPresent(String.self, forKey: .themeModeRaw) ?? "OLED"
+        connectionConfig = try container.decodeIfPresent(ConnectionConfig.self, forKey: .connectionConfig) ?? ConnectionConfig()
+        selectedComputerId = try container.decodeIfPresent(String.self, forKey: .selectedComputerId) ?? "mac-local"
+        selectedAgentId = try container.decodeIfPresent(String.self, forKey: .selectedAgentId) ?? "omp-main"
+        selectedWorkspaceId = try container.decodeIfPresent(String.self, forKey: .selectedWorkspaceId) ?? "ws-1"
+        thinkingEnabled = try container.decodeIfPresent(Bool.self, forKey: .thinkingEnabled) ?? true
+        deepSearchEnabled = try container.decodeIfPresent(Bool.self, forKey: .deepSearchEnabled) ?? true
+        requireApprovalForHighRisk = try container.decodeIfPresent(Bool.self, forKey: .requireApprovalForHighRisk) ?? true
+        autoApproveReadOnly = try container.decodeIfPresent(Bool.self, forKey: .autoApproveReadOnly) ?? true
+        memoryEnabled = try container.decodeIfPresent(Bool.self, forKey: .memoryEnabled) ?? true
+        directnessX = try container.decodeIfPresent(Double.self, forKey: .directnessX) ?? 0.68
+        depthY = try container.decodeIfPresent(Double.self, forKey: .depthY) ?? 0.76
+        activeSessionId = try container.decodeIfPresent(String.self, forKey: .activeSessionId) ?? "s1"
+        sessions = try container.decodeIfPresent([ChatSessionSummary].self, forKey: .sessions) ?? []
+        sessionMessages = try container.decodeIfPresent([String: [ChatMessage]].self, forKey: .sessionMessages) ?? [:]
+        memories = try container.decodeIfPresent([MemoryItem].self, forKey: .memories) ?? []
+        auroraArtworks = try container.decodeIfPresent([AuroraArtwork].self, forKey: .auroraArtworks) ?? []
+        pinnedWorkspaceIds = try container.decodeIfPresent([String].self, forKey: .pinnedWorkspaceIds) ?? []
+        recentWorkspaceIds = try container.decodeIfPresent([String].self, forKey: .recentWorkspaceIds) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(themeModeRaw, forKey: .themeModeRaw)
+        try container.encode(connectionConfig, forKey: .connectionConfig)
+        try container.encode(selectedComputerId, forKey: .selectedComputerId)
+        try container.encode(selectedAgentId, forKey: .selectedAgentId)
+        try container.encode(selectedWorkspaceId, forKey: .selectedWorkspaceId)
+        try container.encode(thinkingEnabled, forKey: .thinkingEnabled)
+        try container.encode(deepSearchEnabled, forKey: .deepSearchEnabled)
+        try container.encode(requireApprovalForHighRisk, forKey: .requireApprovalForHighRisk)
+        try container.encode(autoApproveReadOnly, forKey: .autoApproveReadOnly)
+        try container.encode(memoryEnabled, forKey: .memoryEnabled)
+        try container.encode(directnessX, forKey: .directnessX)
+        try container.encode(depthY, forKey: .depthY)
+        try container.encode(activeSessionId, forKey: .activeSessionId)
+        try container.encode(sessions, forKey: .sessions)
+        try container.encode(sessionMessages, forKey: .sessionMessages)
+        try container.encode(memories, forKey: .memories)
+        try container.encode(auroraArtworks, forKey: .auroraArtworks)
+        try container.encode(pinnedWorkspaceIds, forKey: .pinnedWorkspaceIds)
+        try container.encode(recentWorkspaceIds, forKey: .recentWorkspaceIds)
     }
 }
 

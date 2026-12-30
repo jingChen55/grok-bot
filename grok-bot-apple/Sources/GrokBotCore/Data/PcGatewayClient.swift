@@ -96,7 +96,7 @@ public actor LivePcGatewayClient {
                     throw GatewayClientError.unreachable("非 HTTP 响应")
                 }
                 guard (200...299).contains(http.statusCode) else {
-                    let msg = String(data: data, encoding: .utf8) ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
+                    let msg = serverErrorMessage(from: data, response: http)
                     throw GatewayClientError.httpStatus(http.statusCode, msg)
                 }
                 lastReachableBaseUrl = base
@@ -126,7 +126,7 @@ public actor LivePcGatewayClient {
                     throw GatewayClientError.unreachable("非 HTTP 响应")
                 }
                 guard (200...299).contains(http.statusCode) else {
-                    let msg = String(data: data, encoding: .utf8) ?? ""
+                    let msg = serverErrorMessage(from: data, response: http)
                     throw GatewayClientError.httpStatus(http.statusCode, msg)
                 }
                 lastReachableBaseUrl = base
@@ -141,8 +141,56 @@ public actor LivePcGatewayClient {
         throw lastErr
     }
 
+    private func serverErrorMessage(from data: Data, response: HTTPURLResponse) -> String {
+        struct ErrorEnvelope: Decodable {
+            let error: String?
+        }
+        if let envelope = try? decoder.decode(ErrorEnvelope.self, from: data),
+           let message = envelope.error?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !message.isEmpty {
+            return message
+        }
+        let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !raw.isEmpty { return raw }
+        return HTTPURLResponse.localizedString(forStatusCode: response.statusCode)
+    }
+
     public func checkHealth(config: ConnectionConfig) async throws -> GatewayHealthResponse {
         try await requestJSON(path: "/v1/health", method: "GET", config: config)
+    }
+
+    public func fetchWorkspaces(config: ConnectionConfig) async throws -> [PcWorkspace] {
+        let response: PcWorkspaceListResponse = try await requestJSON(
+            path: "/v1/workspaces",
+            method: "GET",
+            config: config
+        )
+        return response.workspaces
+    }
+
+    public func addWorkspace(
+        config: ConnectionConfig,
+        path: String,
+        name: String? = nil
+    ) async throws -> PcWorkspaceMutationResponse {
+        struct Payload: Encodable {
+            let path: String
+            let name: String?
+        }
+        let data = try encoder.encode(Payload(path: path, name: name))
+        return try await requestJSON(path: "/v1/workspaces", method: "POST", config: config, body: data)
+    }
+
+    public func removeWorkspace(
+        config: ConnectionConfig,
+        workspaceId: String
+    ) async throws -> PcWorkspaceMutationResponse {
+        let encodedId = workspaceId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? workspaceId
+        return try await requestJSON(
+            path: "/v1/workspaces/\(encodedId)",
+            method: "DELETE",
+            config: config
+        )
     }
 
     public func fetchRunsAndApprovals(config: ConnectionConfig) async throws -> RunsSyncResponse {

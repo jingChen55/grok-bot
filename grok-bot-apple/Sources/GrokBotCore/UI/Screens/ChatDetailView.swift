@@ -5,6 +5,7 @@ public struct ChatDetailView: View {
     @Environment(\.grokPalette) private var p
     @ObservedObject var store: GrokBotStore
     @StateObject private var showAgentSheet = LocalValue(false)
+    @StateObject private var showWorkspaceSwitcher = LocalValue(false)
     @StateObject private var showFileImporter = LocalValue(false)
 
     public var body: some View {
@@ -56,7 +57,23 @@ public struct ChatDetailView: View {
         }
         .background(Color.clear)
         .sheet(isPresented: $showAgentSheet.value) {
-            AgentWorkspacePickerSheet(store: store) { showAgentSheet.value = false }
+            AgentWorkspacePickerSheet(
+                store: store,
+                onDismiss: { showAgentSheet.value = false },
+                onManageWorkspaces: {
+                    showAgentSheet.value = false
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 420_000_000)
+                        showWorkspaceSwitcher.value = true
+                    }
+                }
+            )
+            .environment(\.grokPalette, p)
+        }
+        .sheet(isPresented: $showWorkspaceSwitcher.value) {
+            WorkspaceSwitcherSheet(store: store, mode: .chatActive) {
+                showWorkspaceSwitcher.value = false
+            }
                 .environment(\.grokPalette, p)
         }
         .fileImporter(
@@ -157,15 +174,26 @@ public struct ChatDetailView: View {
 
     private var contextStrip: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                Image(systemName: "laptopcomputer")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundColor(p.ink3)
-                Text("\(store.selectedComputer.name) · \(store.selectedWorkspace.name) · \(store.selectedWorkspace.paneRef)")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundColor(p.ink3)
-                    .lineLimit(1)
+            Button {
+                showWorkspaceSwitcher.value = true
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "laptopcomputer")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(p.ink3)
+                    Text("\(store.selectedComputer.name) · \(store.selectedWorkspace.name) (\(store.selectedWorkspace.gitBranch)) · \(store.selectedWorkspace.paneRef)")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundColor(p.ink3)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundColor(p.cyan)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(GrokPressStyle(scale: 0.98, opacity: 0.80))
+            .accessibilityLabel("切换工作区")
             Spacer(minLength: 6)
             Text(store.connectionConfig.transportMode.label)
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -693,6 +721,7 @@ private struct AgentWorkspacePickerSheet: View {
     @Environment(\.grokPalette) private var p
     @ObservedObject var store: GrokBotStore
     let onDismiss: () -> Void
+    let onManageWorkspaces: () -> Void
 
     var body: some View {
         ScrollView {
@@ -702,7 +731,7 @@ private struct AgentWorkspacePickerSheet: View {
                         Text("选择 PC 端智能体")
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(p.ink1)
-                        Text("切换当前会话使用的运行时与工作区")
+                        Text("切换当前会话使用的智能体运行时")
                             .font(.system(size: 11.5))
                             .foregroundColor(p.ink3)
                     }
@@ -752,48 +781,41 @@ private struct AgentWorkspacePickerSheet: View {
                     .buttonStyle(GrokPressStyle(scale: 0.98))
                 }
 
-                GrokSectionHeader(title: "PC 工作区", detail: "\(store.workspaces.count)", icon: "folder.fill", tint: p.violet)
-                    .padding(.top, 8)
-
-                ForEach(store.workspaces) { ws in
-                    let sel = ws.id == store.selectedWorkspaceId
-                    Button {
-                        store.selectWorkspace(ws.id)
-                        onDismiss()
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "folder.fill")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(p.violet)
-                                .frame(width: 22)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(ws.name) (\(ws.gitBranch)) · \(ws.paneRef)")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundColor(p.ink1)
-                                    .lineLimit(1)
-                                Text(ws.path)
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundColor(p.ink3)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            if sel {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(p.cyan)
-                            }
+                Button(action: onManageWorkspaces) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(p.cyan)
+                            .frame(width: 22)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("管理或切换工作区...")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(p.ink1)
+                            Text("\(store.selectedWorkspace.name) · \(abbreviatedWorkspacePath(store.selectedWorkspace.path)) · 共 \(store.workspaces.count) 个")
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .foregroundColor(p.ink3)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
-                        .padding(11)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(sel ? p.surface2 : p.surface1.opacity(0.82))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(sel ? p.cyan.opacity(0.45) : p.hairline, lineWidth: 0.9)
-                        )
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(p.ink3)
                     }
-                    .buttonStyle(GrokPressStyle(scale: 0.985))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(p.surface1.opacity(p.isDark ? 0.50 : 0.64))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(p.hairline, lineWidth: 0.8)
+                            )
+                    )
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(GrokPressStyle(scale: 0.98))
+                .padding(.top, 6)
             }
             .padding(20)
         }

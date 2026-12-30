@@ -105,6 +105,8 @@ public final class GrokBotStore: ObservableObject {
     @Published public var selectedAgentId: String = "omp-main"
     @Published public var workspaces: [PcWorkspace] = GrokBotStore.defaultWorkspaces()
     @Published public var selectedWorkspaceId: String = "ws-1"
+    @Published public var pinnedWorkspaceIds: [String] = []
+    @Published public var recentWorkspaceIds: [String] = []
     @Published public var thinkingEnabled: Bool = true
     @Published public var deepSearchEnabled: Bool = true
     @Published public var ghostMode: Bool = false
@@ -190,6 +192,30 @@ public final class GrokBotStore: ObservableObject {
     public var selectedComputer: PcComputerNode { computers.first { $0.id == selectedComputerId } ?? computers[0] }
     public var selectedAgent: PcAgentDescriptor { agents.first { $0.id == selectedAgentId } ?? agents[0] }
     public var selectedWorkspace: PcWorkspace { workspaces.first { $0.id == selectedWorkspaceId } ?? workspaces[0] }
+    public var orderedWorkspaces: [PcWorkspace] {
+        var byId: [String: PcWorkspace] = [:]
+        for ws in workspaces where byId[ws.id] == nil {
+            byId[ws.id] = ws
+        }
+        var seen = Set<String>()
+        var ordered: [PcWorkspace] = []
+        for id in pinnedWorkspaceIds {
+            if let ws = byId[id], seen.insert(id).inserted {
+                ordered.append(ws)
+            }
+        }
+        for id in recentWorkspaceIds {
+            if let ws = byId[id], seen.insert(id).inserted {
+                ordered.append(ws)
+            }
+        }
+        for ws in workspaces {
+            if seen.insert(ws.id).inserted {
+                ordered.append(ws)
+            }
+        }
+        return ordered
+    }
     public var pendingApprovalCount: Int { approvals.filter { $0.status == .PENDING }.count }
     public var activeRunningCount: Int { backgroundRuns.filter { $0.status == "running" || $0.status == "waiting_approval" }.count }
     public var showBottomTabs: Bool { !inChatDetail && settingsSubpage == nil && activeTab != .voice }
@@ -259,6 +285,8 @@ public final class GrokBotStore: ObservableObject {
         messages = sessionMessages[activeSessionId] ?? Self.defaultMessages()
         if !saved.memories.isEmpty { memories = saved.memories }
         if !saved.auroraArtworks.isEmpty { auroraArtworks = saved.auroraArtworks }
+        pinnedWorkspaceIds = saved.pinnedWorkspaceIds
+        recentWorkspaceIds = saved.recentWorkspaceIds
     }
 
     public func scheduleSave() {
@@ -291,7 +319,9 @@ public final class GrokBotStore: ObservableObject {
                 sessions: Array(sessions.prefix(30)),
                 sessionMessages: fullMap,
                 memories: memories,
-                auroraArtworks: Array(auroraArtworks.prefix(24))
+                auroraArtworks: Array(auroraArtworks.prefix(24)),
+                pinnedWorkspaceIds: pinnedWorkspaceIds,
+                recentWorkspaceIds: recentWorkspaceIds
             )
             storage.save(snapshot)
         }
@@ -348,6 +378,7 @@ public final class GrokBotStore: ObservableObject {
         }
         if let ws = workspaces.first(where: { $0.id == session.workspaceId || $0.name == session.workspaceName }) {
             selectedWorkspaceId = ws.id
+            markWorkspaceUsed(ws.id)
         }
         activeTab = .chat
         inChatDetail = true
@@ -375,6 +406,7 @@ public final class GrokBotStore: ObservableObject {
         activeSessionId = newId
         selectedWorkspaceId = ws.id
         selectedComputerId = ws.computerId
+        markWorkspaceUsed(ws.id)
         messages = []
         attachments = []
         isStreaming = false
@@ -395,8 +427,122 @@ public final class GrokBotStore: ObservableObject {
         guard let ws = workspaces.first(where: { $0.id == id }) else { return }
         selectedWorkspaceId = ws.id
         selectedComputerId = ws.computerId
+        markWorkspaceUsed(ws.id)
         showToast("已挂载 \(ws.name) (\(ws.paneRef))")
         scheduleSave()
+    }
+
+    public func togglePinWorkspace(_ id: String) {
+        guard let ws = workspaces.first(where: { $0.id == id }) else { return }
+        if let idx = pinnedWorkspaceIds.firstIndex(of: id) {
+            pinnedWorkspaceIds.remove(at: idx)
+            showToast("已取消置顶 \(ws.name)")
+        } else {
+            pinnedWorkspaceIds.insert(id, at: 0)
+            showToast("已置顶 \(ws.name)")
+        }
+        scheduleSave()
+    }
+
+    public func markWorkspaceUsed(_ id: String) {
+        guard workspaces.contains(where: { $0.id == id }) else { return }
+        recentWorkspaceIds.removeAll { $0 == id }
+        recentWorkspaceIds.insert(id, at: 0)
+        if recentWorkspaceIds.count > 12 {
+            recentWorkspaceIds = Array(recentWorkspaceIds.prefix(12))
+        }
+    }
+
+    public func addCustomWorkspace(path: String, name: String? = nil) async {
+        let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedPath.isEmpty else {
+            showToast("请输入文件夹路径")
+            return
+        }
+        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = (trimmedName?.isEmpty == false) ? trimmedName : nil
+
+        if connectionConfig.useMockGateway {
+            let displayName = resolvedName ?? (trimmedPath as NSString).lastPathComponent
+            let suffix = UUID().uuidString.prefix(8).lowercased()
+            let workspace = PcWorkspace(
+                id: "ws-custom-mock-\(suffix)",
+                computerId: selectedComputerId,
+                name: displayName,
+                path: trimmedPath,
+                gitBranch: "local",
+                paneRef: "herdr:p_\(String(suffix.prefix(4)))",
+                isCustom: true
+            )
+            workspaces.append(workspace)
+            showToast("已添加自定义目录：\(displayName)")
+            scheduleSave()
+            return
+        }
+
+        do {
+            let response = try await client.addWorkspace(
+                config: connectionConfig,
+                path: trimmedPath,
+                name: resolvedName
+            )
+            if let updated = response.workspaces {
+                workspaces = updated
+            } else if let workspace = response.workspace {
+                if let idx = workspaces.firstIndex(where: { $0.id == workspace.id }) {
+                    workspaces[idx] = workspace
+                } else {
+                    workspaces.insert(workspace, at: 0)
+                }
+            }
+            let addedName = response.workspace?.name
+                ?? resolvedName
+                ?? (trimmedPath as NSString).lastPathComponent
+            pcOnline = true
+            showToast("已添加自定义目录：\(addedName)")
+            scheduleSave()
+        } catch {
+            showToast("添加工作区失败：\(error.localizedDescription)")
+        }
+    }
+
+    public func removeCustomWorkspace(_ id: String) async {
+        guard let target = workspaces.first(where: { $0.id == id }), target.isCustom == true else { return }
+        if connectionConfig.useMockGateway {
+            workspaces.removeAll { $0.id == id }
+            cleanupAfterWorkspaceRemoval(id)
+            showToast("已移除自定义目录：\(target.name)")
+            scheduleSave()
+            return
+        }
+        do {
+            let response = try await client.removeWorkspace(config: connectionConfig, workspaceId: id)
+            if let updated = response.workspaces {
+                workspaces = updated
+            } else {
+                workspaces.removeAll { $0.id == id }
+            }
+            cleanupAfterWorkspaceRemoval(id)
+            pcOnline = true
+            showToast("已移除自定义目录：\(target.name)")
+            scheduleSave()
+        } catch {
+            showToast("移除工作区失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func cleanupAfterWorkspaceRemoval(_ id: String) {
+        pinnedWorkspaceIds.removeAll { $0 == id }
+        recentWorkspaceIds.removeAll { $0 == id }
+        if selectedProjectFilterId == id {
+            selectedProjectFilterId = nil
+        }
+        if selectedWorkspaceId == id || !workspaces.contains(where: { $0.id == selectedWorkspaceId }) {
+            if let fallback = orderedWorkspaces.first {
+                selectedWorkspaceId = fallback.id
+                selectedComputerId = fallback.computerId
+            }
+        }
     }
 
     public func selectComputer(_ id: String) {
@@ -404,6 +550,7 @@ public final class GrokBotStore: ObservableObject {
         selectedComputerId = comp.id
         if let firstWs = workspaces.first(where: { $0.computerId == id }) {
             selectedWorkspaceId = firstWs.id
+            markWorkspaceUsed(firstWs.id)
         }
         showToast("已切换 PC 节点：\(comp.name)")
         scheduleSave()
@@ -438,6 +585,12 @@ public final class GrokBotStore: ObservableObject {
             }
             if let wss = health.workspaces, !wss.isEmpty {
                 workspaces = wss
+                let validIds = Set(workspaces.map(\.id))
+                pinnedWorkspaceIds = pinnedWorkspaceIds.filter { validIds.contains($0) }
+                recentWorkspaceIds = recentWorkspaceIds.filter { validIds.contains($0) }
+                if let filter = selectedProjectFilterId, !validIds.contains(filter) {
+                    selectedProjectFilterId = nil
+                }
                 if !workspaces.contains(where: { $0.id == selectedWorkspaceId }) {
                     selectedWorkspaceId = workspaces[0].id
                 }
