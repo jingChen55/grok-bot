@@ -54,6 +54,9 @@ public struct VoiceCallView: View {
         .onAppear {
             store.startVoiceListening()
         }
+        .onDisappear {
+            store.voiceController.stopRecording(submit: false)
+        }
     }
 
     private var topBar: some View {

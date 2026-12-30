@@ -148,7 +148,7 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
         guard !cleaned.isEmpty else { return false }
 
         #if os(iOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetooth])
+        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothA2DP])
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
 
@@ -183,47 +183,128 @@ public final class AppleVoiceController: NSObject, AVSpeechSynthesizerDelegate, 
             self.stopRecording(submit: false)
 
             #if os(iOS)
+            switch AVAudioApplication.shared.recordPermission {
+            case .granted:
+                self.beginActualRecording()
+            case .denied:
+                self.onError?("麦克风权限未开启，请到 iPhone 设置 → Grok Bot 中打开麦克风")
+            case .undetermined:
+                AVAudioApplication.requestRecordPermission { [weak self] granted in
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        if granted {
+                            self.beginActualRecording()
+                        } else {
+                            self.onError?("你拒绝了麦克风权限，请在 iPhone 设置 → Grok Bot 中重新开启")
+                        }
+                    }
+                }
+            @unknown default:
+                self.beginActualRecording()
+            }
+            #elseif os(macOS)
+            switch AVCaptureDevice.authorizationStatus(for: .audio) {
+            case .authorized:
+                self.beginActualRecording()
+            case .denied, .restricted:
+                self.onError?("麦克风权限未开启，请在系统设置 → 隐私与安全性 → 麦克风中允许 Grok Bot")
+            case .notDetermined:
+                AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        if granted {
+                            self.beginActualRecording()
+                        } else {
+                            self.onError?("未授予麦克风权限")
+                        }
+                    }
+                }
+            @unknown default:
+                self.beginActualRecording()
+            }
+            #else
+            self.beginActualRecording()
+            #endif
+        }
+    }
+
+    private func beginActualRecording() {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(
+                .playAndRecord,
+                mode: .default,
+                options: [.defaultToSpeaker, .allowBluetoothA2DP]
+            )
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
             do {
-                try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
-                try AVAudioSession.sharedInstance().setActive(true)
+                try session.setCategory(.record, mode: .default)
+                try session.setActive(true)
             } catch {
-                self.onError?("无法配置音频会话: \(error.localizedDescription)")
+                self.onError?("无法配置 iOS 音频会话: \(error.localizedDescription)")
                 return
             }
-            #endif
+        }
+        #endif
 
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("grok_voice_\(Int(Date().timeIntervalSince1970 * 1000)).m4a")
-            let settings: [String: Any] = [
-                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                AVSampleRateKey: 16000,
-                AVNumberOfChannelsKey: 1,
-                AVEncoderBitRateKey: 64000,
-                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
-            ]
+        let ts = Int(Date().timeIntervalSince1970 * 1000)
+        let aacURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("grok_voice_\(ts).m4a")
+        let aacSettings: [String: Any] = [
+            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+            AVSampleRateKey: 44100.0,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64000,
+            AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
+        ]
 
-            do {
-                let rec = try AVAudioRecorder(url: url, settings: settings)
-                rec.isMeteringEnabled = true
-                guard rec.prepareToRecord(), rec.record() else {
-                    self.onError?("无法启动麦克风录音")
-                    return
-                }
-                self.recorder = rec
-                self.recordingURL = url
-                self.isRecording = true
-                self.recordingStartedAt = Date()
-                self.lastLoudAt = Date()
-                self.speechDetected = false
-                self.onListeningChanged?(true)
+        if startRecorder(url: aacURL, settings: aacSettings) {
+            return
+        }
 
-                self.vadTimer?.invalidate()
-                self.vadTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: true) { [weak self] _ in
-                    self?.pollVoiceActivity()
-                }
-            } catch {
-                self.onError?("麦克风启动失败: \(error.localizedDescription)")
+        // Hardware fallback: Linear PCM WAV (16kHz 16-bit mono — universally supported on all iOS devices)
+        let wavURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("grok_voice_\(ts).wav")
+        let wavSettings: [String: Any] = [
+            AVFormatIDKey: Int(kAudioFormatLinearPCM),
+            AVSampleRateKey: 16000.0,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false
+        ]
+
+        if !startRecorder(url: wavURL, settings: wavSettings) {
+            self.onError?("无法启动麦克风录音，请确认未被其他应用占用后重试")
+        }
+    }
+
+    private func startRecorder(url: URL, settings: [String: Any]) -> Bool {
+        do {
+            let rec = try AVAudioRecorder(url: url, settings: settings)
+            rec.isMeteringEnabled = true
+            guard rec.prepareToRecord(), rec.record() else {
+                try? FileManager.default.removeItem(at: url)
+                return false
             }
+            self.recorder = rec
+            self.recordingURL = url
+            self.isRecording = true
+            self.recordingStartedAt = Date()
+            self.lastLoudAt = Date()
+            self.speechDetected = false
+            self.onListeningChanged?(true)
+
+            self.vadTimer?.invalidate()
+            self.vadTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: true) { [weak self] _ in
+                self?.pollVoiceActivity()
+            }
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            return false
         }
     }
 
