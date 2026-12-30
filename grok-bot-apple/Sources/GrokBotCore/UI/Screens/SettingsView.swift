@@ -890,12 +890,25 @@ private struct SettingsSubpageView: View {
                 }
 
                 Button {
+                    store.addSideStoreSource()
+                } label: {
+                    Text("SideStore 源")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(p.cyan)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.cyanSoft))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.cyan.opacity(0.28), lineWidth: 0.75))
+                }
+                .buttonStyle(GrokPressStyle(scale: 0.96))
+
+                Button {
                     store.openReleasesPage()
                 } label: {
                     Text("Releases")
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                         .foregroundColor(p.ink2)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 10)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.surface2.opacity(0.85)))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.hairline, lineWidth: 0.75))

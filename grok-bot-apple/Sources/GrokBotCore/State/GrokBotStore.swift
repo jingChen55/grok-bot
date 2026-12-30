@@ -1105,8 +1105,20 @@ public final class GrokBotStore: ObservableObject {
             }
             return
         }
+        #elseif os(iOS)
+        AppUpdateManager.openInSideStore(ipaUrl: release.iOSIpaUrl, fallbackUrl: release.htmlUrl)
+        return
         #endif
         AppUpdateManager.openURL(release.htmlUrl)
+    }
+
+    public func addSideStoreSource() {
+        #if os(iOS)
+        AppUpdateManager.addSideStoreSource()
+        #else
+        AppleClipboard.copy(AppVersion.sideStoreSourceUrl)
+        showToast("已复制 SideStore 更新源链接")
+        #endif
     }
 
     public func openReleasesPage() {

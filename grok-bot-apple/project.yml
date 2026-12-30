@@ -36,6 +36,9 @@ targets:
         NSLocalNetworkUsageDescription: "用于通过局域网连接你的 Mac / PC 智能体网关"
         NSBonjourServices:
           - _http._tcp
+        LSApplicationQueriesSchemes:
+          - sidestore
+          - altstore
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSAllowsArbitraryLoads: true

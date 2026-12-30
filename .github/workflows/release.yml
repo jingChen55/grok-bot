@@ -241,3 +241,55 @@ jobs:
               --notes "$NOTES" \
               --latest
           fi
+
+      - name: Update altstore-source.json on main for SideStore wireless auto-updates
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          VERSION_CODE: ${{ needs.meta.outputs.version_code }}
+          REPO: ${{ github.repository }}
+        run: |
+          IPA_FILE="release-assets/Grok-Bot-iOS-${TAG}.ipa"
+          IPA_SIZE="$(stat -c%s "$IPA_FILE")"
+          IPA_SIZE="$IPA_SIZE" node -e '
+            const fs = require("fs");
+            const srcPath = "altstore-source.json";
+            const src = JSON.parse(fs.readFileSync(srcPath, "utf8"));
+            const tag = process.env.TAG;
+            const ver = process.env.VERSION;
+            const build = process.env.VERSION_CODE;
+            const repo = process.env.REPO;
+            const size = Number(process.env.IPA_SIZE);
+            const nowIso = new Date().toISOString();
+            const entry = {
+              version: ver,
+              buildVersion: build,
+              date: nowIso,
+              localizedDescription: `Grok Bot ${tag} 自动构建发版（支持 SideStore 无线一键升级）。`,
+              downloadURL: `https://github.com/${repo}/releases/download/${tag}/Grok-Bot-iOS-${tag}.ipa`,
+              size,
+              minOSVersion: "17.0"
+            };
+            const app = src.apps[0];
+            app.versions = [entry, ...(app.versions || []).filter(v => v.version !== ver)].slice(0, 12);
+            src.news = [{
+              title: `Grok Bot ${tag} 已发布`,
+              identifier: `grokbot-${tag.replace(/[^a-zA-Z0-9]/g, "-")}`,
+              caption: `可在 SideStore 中点击「Update」一键无线升级至 ${tag}。`,
+              date: nowIso,
+              tintColor: "#06B6D4",
+              appID: "com.grokbot.ios",
+              notify: true
+            }];
+            fs.writeFileSync(srcPath, JSON.stringify(src, null, 2) + "\n");
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          git pull --rebase origin main || true
+          git add altstore-source.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): update altstore-source.json for ${TAG}"
+            git push origin main
+          fi

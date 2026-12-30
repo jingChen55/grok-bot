@@ -1,0 +1,54 @@
+{
+  "name": "Grok Bot Official Source",
+  "identifier": "com.grokbot.source",
+  "subtitle": "Grok Bot iOS / iPadOS 自动更新源",
+  "description": "连接本机 Mac / PC 智能体网关（oh-my-pi / Claude Code / Codex CLI / pi），支持实时流式控制、工作区管理、语音直控与高危审批。",
+  "sourceURL": "https://raw.githubusercontent.com/jingChen55/grok-bot/main/altstore-source.json",
+  "iconURL": "https://raw.githubusercontent.com/jingChen55/grok-bot/main/grok-bot-apple/Resources/AppIcon.png",
+  "website": "https://github.com/jingChen55/grok-bot",
+  "tintColor": "#06B6D4",
+  "featuredApps": [
+    "com.grokbot.ios"
+  ],
+  "apps": [
+    {
+      "name": "Grok Bot",
+      "bundleIdentifier": "com.grokbot.ios",
+      "developerName": "jingChen55",
+      "subtitle": "直控 Mac / PC 智能体 · omp / Claude / Codex",
+      "localizedDescription": "通过局域网或 Tailscale 直连 PC Agent Gateway，实时调度本机 oh-my-pi (omp)、Claude Code、Codex CLI 与 pi；支持命令面板式工作区管理与新建目录、实时热脉、语音直控、高危操作一键审批与 12 套精选配色。",
+      "iconURL": "https://raw.githubusercontent.com/jingChen55/grok-bot/main/grok-bot-apple/Resources/AppIcon.png",
+      "tintColor": "#06B6D4",
+      "category": "developer",
+      "versions": [
+        {
+          "version": "1.1.1",
+          "buildVersion": "10101",
+          "date": "2026-12-30T15:54:00+08:00",
+          "localizedDescription": "修复 iOS 17+ 麦克风权限申请与 44.1kHz AAC / WAV 录音回退；同步新版工作区命令面板（搜索、置顶、新建文件夹与 git init）。",
+          "downloadURL": "https://github.com/jingChen55/grok-bot/releases/download/v1.1.1/Grok-Bot-iOS-v1.1.1.ipa",
+          "size": 1508903,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "用于实时语音直控 PC 端智能体",
+          "NSLocalNetworkUsageDescription": "用于通过局域网连接你的 Mac / PC 智能体网关"
+        }
+      }
+    }
+  ],
+  "news": [
+    {
+      "title": "Grok Bot v1.1.1 已上线",
+      "identifier": "grokbot-v1-1-1",
+      "caption": "修复 iOS 麦克风启动问题，新增 SideStore 无线自动更新源支持。",
+      "date": "2026-12-30T15:54:00+08:00",
+      "tintColor": "#06B6D4",
+      "appID": "com.grokbot.ios",
+      "notify": true
+    }
+  ]
+}

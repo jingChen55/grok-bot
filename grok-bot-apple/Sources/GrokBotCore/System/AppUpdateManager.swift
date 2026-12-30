@@ -9,6 +9,7 @@ public enum AppVersion {
     public static let githubRepo = "jingChen55/grok-bot"
     public static let releasesPageUrl = "https://github.com/\(githubRepo)/releases"
     public static let latestApiUrl = "https://api.github.com/repos/\(githubRepo)/releases/latest"
+    public static let sideStoreSourceUrl = "https://raw.githubusercontent.com/\(githubRepo)/main/altstore-source.json"
 
     public static var current: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
@@ -24,6 +25,7 @@ public struct AppReleaseInfo: Equatable, Sendable {
     public let htmlUrl: String
     public let publishedAt: String
     public let macOSZipUrl: String?
+    public let iOSIpaUrl: String?
     public let androidApkUrl: String?
 
     public init(
@@ -34,6 +36,7 @@ public struct AppReleaseInfo: Equatable, Sendable {
         htmlUrl: String,
         publishedAt: String,
         macOSZipUrl: String?,
+        iOSIpaUrl: String? = nil,
         androidApkUrl: String?
     ) {
         self.tag = tag
@@ -43,6 +46,7 @@ public struct AppReleaseInfo: Equatable, Sendable {
         self.htmlUrl = htmlUrl
         self.publishedAt = publishedAt
         self.macOSZipUrl = macOSZipUrl
+        self.iOSIpaUrl = iOSIpaUrl
         self.androidApkUrl = androidApkUrl
     }
 }
@@ -117,6 +121,7 @@ public enum AppUpdateManager {
         let version = dto.tag_name.replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
         let assets = dto.assets ?? []
         let macZip = assets.first { $0.name.lowercased().contains("macos") && $0.name.lowercased().hasSuffix(".zip") }?.browser_download_url
+        let iosIpa = assets.first { $0.name.lowercased().hasSuffix(".ipa") }?.browser_download_url
         let apk = assets.first { $0.name.lowercased().hasSuffix(".apk") }?.browser_download_url
 
         return AppReleaseInfo(
@@ -127,6 +132,7 @@ public enum AppUpdateManager {
             htmlUrl: dto.html_url,
             publishedAt: String((dto.published_at ?? "").prefix(10)),
             macOSZipUrl: macZip,
+            iOSIpaUrl: iosIpa,
             androidApkUrl: apk
         )
     }
@@ -140,6 +146,45 @@ public enum AppUpdateManager {
         UIApplication.shared.open(url)
         #endif
     }
+
+    #if os(iOS)
+    /// Opens SideStore / AltStore directly to install/update IPA, or falls back to GitHub Releases.
+    @MainActor
+    public static func openInSideStore(ipaUrl: String?, fallbackUrl: String) {
+        if let ipa = ipaUrl,
+           let encoded = ipa.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            if let sideUrl = URL(string: "sidestore://install?url=\(encoded)"),
+               UIApplication.shared.canOpenURL(sideUrl) {
+                UIApplication.shared.open(sideUrl)
+                return
+            }
+            if let altUrl = URL(string: "altstore://install?url=\(encoded)"),
+               UIApplication.shared.canOpenURL(altUrl) {
+                UIApplication.shared.open(altUrl)
+                return
+            }
+        }
+        openURL(fallbackUrl)
+    }
+
+    /// Deep-links directly into SideStore / AltStore to subscribe to the auto-updating Grok Bot source.
+    @MainActor
+    public static func addSideStoreSource() {
+        let encoded = AppVersion.sideStoreSourceUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
+            ?? AppVersion.sideStoreSourceUrl
+        if let sideUrl = URL(string: "sidestore://source?url=\(encoded)"),
+           UIApplication.shared.canOpenURL(sideUrl) {
+            UIApplication.shared.open(sideUrl)
+            return
+        }
+        if let altUrl = URL(string: "altstore://source?url=\(encoded)"),
+           UIApplication.shared.canOpenURL(altUrl) {
+            UIApplication.shared.open(altUrl)
+            return
+        }
+        openURL(AppVersion.sideStoreSourceUrl)
+    }
+    #endif
 
     #if os(macOS)
     /// Downloads macOS release zip, extracts Grok Bot.app, swaps current .app bundle, and relaunches.
