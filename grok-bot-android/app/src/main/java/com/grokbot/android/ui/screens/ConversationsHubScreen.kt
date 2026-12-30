@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.sp
 import com.grokbot.android.data.protocol.ChatSessionSummary
 import com.grokbot.android.data.protocol.PcAgentKind
 import com.grokbot.android.data.protocol.PcWorkspace
+import com.grokbot.android.ui.components.WorkspaceSwitcherModal
+import com.grokbot.android.ui.components.WorkspaceSwitcherMode
+import com.grokbot.android.ui.components.abbreviateWorkspacePath
 import com.grokbot.android.ui.icons.GrokIcons
 import com.grokbot.android.ui.state.GrokBotUiState
 import com.grokbot.android.ui.theme.LocalObsidianPalette
@@ -46,10 +49,14 @@ fun ConversationsHubScreen(
     onOpenVoice: () -> Unit,
     onSelectProjectFilter: (String?) -> Unit,
     onStartNewChatInProject: (String?) -> Unit,
-    onOpenSession: (ChatSessionSummary) -> Unit
+    onOpenSession: (ChatSessionSummary) -> Unit,
+    onTogglePinWorkspace: (String) -> Unit = {},
+    onCreateOrAddWorkspace: (path: String, createIfMissing: Boolean, initGit: Boolean, onDone: (PcWorkspace?) -> Unit) -> Unit = { _, _, _, cb -> cb(null) },
+    onRemoveCustomWorkspace: (String) -> Unit = {}
 ) {
     val p = LocalObsidianPalette.current
     var searchQuery by remember { mutableStateOf("") }
+    var showWorkspaceSheet by remember { mutableStateOf(false) }
 
     val filteredSessions = remember(state.sessions, state.selectedProjectFilterId, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -202,81 +209,171 @@ fun ConversationsHubScreen(
                 }
             }
 
-            // 3. Tactile Compact Project Workspace Rail (Single High-Contrast Anchor)
+            // 3. Redesigned Active Workspace Bar + Minimal Quick Switcher Strip
             item {
+                val activeWs = state.selectedProjectFilterId?.let { id ->
+                    state.workspaces.firstOrNull { it.id == id }
+                }
+                val quickWorkspaces = remember(state.workspaces, state.pinnedWorkspaceIds, state.recentWorkspaceIds) {
+                    state.orderedWorkspaces.take(4)
+                }
+
                 Column(
-                    modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Row(
+                    // Active Workspace Bar -> Opens full Command-Palette WorkspaceSwitcherModal
+                    Surface(
+                        onClick = { showWorkspaceSheet = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = p.surface1,
+                        border = BorderStroke(0.75.dp, p.hairline),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 20.dp)
                     ) {
-                        Text(
-                            text = "工作区项目",
-                            color = p.ink3,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (state.selectedProjectFilterId != null) {
-                            Text(
-                                text = "显示全部",
-                                color = p.cyan,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.clickable { onSelectProjectFilter(null) }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 13.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (activeWs != null) GrokIcons.Folder else GrokIcons.Grid,
+                                contentDescription = null,
+                                tint = p.cyan,
+                                modifier = Modifier.size(17.dp)
                             )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = activeWs?.name ?: "全部工作区",
+                                        color = p.ink1,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (activeWs != null) {
+                                        Text(
+                                            text = activeWs.gitBranch,
+                                            color = p.ink2,
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(p.surface2)
+                                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (activeWs != null) {
+                                        abbreviateWorkspacePath(activeWs.path)
+                                    } else {
+                                        "共 ${state.workspaces.size} 个工作区 · ${state.sessions.size} 个会话"
+                                    },
+                                    color = p.ink3,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "切换 / 新建",
+                                    color = p.cyan,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Icon(
+                                    imageVector = GrokIcons.ChevronDown,
+                                    contentDescription = null,
+                                    tint = p.cyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
 
+                    // Single-row compact quick chips: 全部 + Top 4 Pinned/Recent + 管理/新建
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // "All" compact tile
                         val allSelected = state.selectedProjectFilterId == null
                         Surface(
                             onClick = { onSelectProjectFilter(null) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (allSelected) p.ctaBg else p.surface1,
-                            border = if (allSelected) null else BorderStroke(0.6.dp, p.hairline)
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (allSelected) p.ctaBg else p.surface2.copy(alpha = 0.72f)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .widthIn(min = 78.dp)
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            Text(
+                                text = "全部",
+                                color = if (allSelected) p.ctaFg else p.ink2,
+                                fontSize = 12.sp,
+                                fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        quickWorkspaces.forEach { ws ->
+                            val selected = state.selectedProjectFilterId == ws.id
+                            val pinned = ws.id in state.pinnedWorkspaceIds
+                            Surface(
+                                onClick = { onSelectProjectFilter(if (selected) null else ws.id) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) p.ctaBg else p.surface2.copy(alpha = 0.72f)
                             ) {
-                                Text(
-                                    text = "全部",
-                                    color = if (allSelected) p.ctaFg else p.ink1,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "${state.sessions.size} 个会话",
-                                    color = if (allSelected) p.ctaFg.copy(alpha = 0.72f) else p.ink3,
-                                    fontSize = 11.sp
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (pinned) {
+                                        Icon(
+                                            imageVector = GrokIcons.Pin,
+                                            contentDescription = null,
+                                            tint = if (selected) p.ctaFg else p.ember,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = ws.name,
+                                        color = if (selected) p.ctaFg else p.ink1,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
 
-                        state.workspaces.forEach { ws ->
-                            val selected = state.selectedProjectFilterId == ws.id
-                            val count = state.sessions.count { it.workspaceId == ws.id }
-                            CompactProjectTile(
-                                workspace = ws,
-                                sessionCount = count,
-                                selected = selected,
-                                onSelect = { onSelectProjectFilter(if (selected) null else ws.id) },
-                                onQuickNew = { onStartNewChatInProject(ws.id) }
-                            )
+                        Surface(
+                            onClick = { showWorkspaceSheet = true },
+                            shape = RoundedCornerShape(999.dp),
+                            color = p.cyanSoft,
+                            border = BorderStroke(0.6.dp, p.cyan.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(GrokIcons.Plus, contentDescription = null, tint = p.cyan, modifier = Modifier.size(12.dp))
+                                Text("管理", color = p.cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -346,6 +443,19 @@ fun ConversationsHubScreen(
                 }
             }
         }
+    }
+
+    if (showWorkspaceSheet) {
+        WorkspaceSwitcherModal(
+            state = state,
+            mode = WorkspaceSwitcherMode.HUB_FILTER,
+            onDismiss = { showWorkspaceSheet = false },
+            onSelectWorkspace = { ws -> onSelectProjectFilter(ws?.id) },
+            onStartNewChat = { wsId -> onStartNewChatInProject(wsId) },
+            onTogglePin = onTogglePinWorkspace,
+            onCreateOrAddWorkspace = onCreateOrAddWorkspace,
+            onRemoveCustomWorkspace = onRemoveCustomWorkspace
+        )
     }
 }
 

@@ -92,6 +92,8 @@ data class GrokBotUiState(
     val selectedAgentId: String = "omp-main",
     val workspaces: List<PcWorkspace> = MockPcGatewayClient.defaultWorkspaces(),
     val selectedWorkspaceId: String = "ws-1",
+    val pinnedWorkspaceIds: List<String> = emptyList(),
+    val recentWorkspaceIds: List<String> = emptyList(),
     val thinkingEnabled: Boolean = true,
     val deepSearchEnabled: Boolean = true,
     val ghostMode: Boolean = false,
@@ -150,6 +152,19 @@ data class GrokBotUiState(
 
     val selectedWorkspace: PcWorkspace
         get() = workspaces.firstOrNull { it.id == selectedWorkspaceId } ?: workspaces.first()
+
+    val orderedWorkspaces: List<PcWorkspace>
+        get() {
+            val pinRank = pinnedWorkspaceIds.withIndex().associate { it.value to it.index }
+            val recentRank = recentWorkspaceIds.withIndex().associate { it.value to it.index }
+            return workspaces.sortedWith(
+                compareBy<PcWorkspace>(
+                    { if (it.id in pinRank) 0 else if (it.id in recentRank) 1 else 2 },
+                    { pinRank[it.id] ?: recentRank[it.id] ?: Int.MAX_VALUE },
+                    { it.name.lowercase() }
+                )
+            )
+        }
 
     val pendingApprovalCount: Int
         get() = approvals.count { it.status == ApprovalStatus.PENDING }
@@ -212,6 +227,8 @@ class GrokBotViewModel : ViewModel() {
                     selectedComputerId = saved.selectedComputerId,
                     selectedAgentId = saved.selectedAgentId,
                     selectedWorkspaceId = saved.selectedWorkspaceId,
+                    pinnedWorkspaceIds = saved.pinnedWorkspaceIds,
+                    recentWorkspaceIds = saved.recentWorkspaceIds,
                     thinkingEnabled = saved.thinkingEnabled,
                     deepSearchEnabled = saved.deepSearchEnabled,
                     requireBiometricForHighRisk = saved.requireBiometricForHighRisk,
@@ -267,6 +284,8 @@ class GrokBotViewModel : ViewModel() {
                     selectedComputerId = s.selectedComputerId,
                     selectedAgentId = s.selectedAgentId,
                     selectedWorkspaceId = s.selectedWorkspaceId,
+                    pinnedWorkspaceIds = s.pinnedWorkspaceIds,
+                    recentWorkspaceIds = s.recentWorkspaceIds,
                     thinkingEnabled = s.thinkingEnabled,
                     deepSearchEnabled = s.deepSearchEnabled,
                     requireBiometricForHighRisk = s.requireBiometricForHighRisk,
@@ -310,7 +329,107 @@ class GrokBotViewModel : ViewModel() {
 
     fun exitChatDetail() = _uiState.update { it.copy(inChatDetail = false) }
     fun openChatDetail() = _uiState.update { it.copy(activeTab = AppTab.CHAT, inChatDetail = true) }
-    fun setProjectFilter(workspaceId: String?) = _uiState.update { it.copy(selectedProjectFilterId = workspaceId) }
+    fun setProjectFilter(workspaceId: String?) {
+        _uiState.update { s ->
+            val nextRecent = if (workspaceId != null) {
+                (listOf(workspaceId) + s.recentWorkspaceIds.filterNot { it == workspaceId }).take(12)
+            } else s.recentWorkspaceIds
+            s.copy(selectedProjectFilterId = workspaceId, recentWorkspaceIds = nextRecent)
+        }
+        scheduleSave()
+    }
+
+    fun togglePinWorkspace(workspaceId: String) {
+        val ws = _uiState.value.workspaces.firstOrNull { it.id == workspaceId } ?: return
+        _uiState.update { s ->
+            val pinned = workspaceId in s.pinnedWorkspaceIds
+            val nextPinned = if (pinned) s.pinnedWorkspaceIds.filterNot { it == workspaceId }
+            else listOf(workspaceId) + s.pinnedWorkspaceIds
+            s.copy(
+                pinnedWorkspaceIds = nextPinned,
+                bannerToast = if (pinned) "已取消置顶 ${ws.name}" else "已置顶 ${ws.name}"
+            )
+        }
+        scheduleSave()
+    }
+
+    fun addCustomWorkspace(
+        path: String,
+        createIfMissing: Boolean = false,
+        initGit: Boolean = false,
+        onResult: (PcWorkspace?) -> Unit = {}
+    ) {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) {
+            showToast("请输入文件夹名称或路径")
+            onResult(null)
+            return
+        }
+        val cfg = _uiState.value.connectionConfig
+        viewModelScope.launch {
+            val res = activeClient().addWorkspace(
+                config = cfg,
+                path = trimmed,
+                name = null,
+                createIfMissing = createIfMissing,
+                initGit = initGit
+            )
+            res.onSuccess { mutation ->
+                val added = mutation.workspace
+                _uiState.update { s ->
+                    val merged = mutation.workspaces ?: if (added != null) {
+                        listOf(added) + s.workspaces.filterNot { it.id == added.id }
+                    } else s.workspaces
+                    val nextRecent = if (added != null) {
+                        (listOf(added.id) + s.recentWorkspaceIds.filterNot { it == added.id }).take(12)
+                    } else s.recentWorkspaceIds
+                    s.copy(
+                        workspaces = merged,
+                        recentWorkspaceIds = nextRecent,
+                        pcOnline = true,
+                        bannerToast = if (createIfMissing) {
+                            "已新建工作区文件夹：${added?.name ?: trimmed}"
+                        } else {
+                            "已添加工作区目录：${added?.name ?: trimmed}"
+                        }
+                    )
+                }
+                scheduleSave()
+                onResult(added)
+            }.onFailure { err ->
+                showToast("${if (createIfMissing) "新建" else "添加"}工作区失败：${err.message}")
+                onResult(null)
+            }
+        }
+    }
+
+    fun removeCustomWorkspace(workspaceId: String) {
+        val target = _uiState.value.workspaces.firstOrNull { it.id == workspaceId } ?: return
+        val cfg = _uiState.value.connectionConfig
+        viewModelScope.launch {
+            val res = activeClient().removeWorkspace(cfg, workspaceId)
+            res.onSuccess { mutation ->
+                _uiState.update { s ->
+                    val merged = mutation.workspaces ?: s.workspaces.filterNot { it.id == workspaceId }
+                    val nextFilter = if (s.selectedProjectFilterId == workspaceId) null else s.selectedProjectFilterId
+                    val nextWsId = if (s.selectedWorkspaceId == workspaceId) {
+                        merged.firstOrNull()?.id ?: s.selectedWorkspaceId
+                    } else s.selectedWorkspaceId
+                    s.copy(
+                        workspaces = merged,
+                        pinnedWorkspaceIds = s.pinnedWorkspaceIds.filterNot { it == workspaceId },
+                        recentWorkspaceIds = s.recentWorkspaceIds.filterNot { it == workspaceId },
+                        selectedProjectFilterId = nextFilter,
+                        selectedWorkspaceId = nextWsId,
+                        bannerToast = "已移除自定义工作区：${target.name}"
+                    )
+                }
+                scheduleSave()
+            }.onFailure { err ->
+                showToast("移除工作区失败：${err.message}")
+            }
+        }
+    }
     fun setThemeMode(mode: AppThemeMode) = _uiState.update { it.copy(themeMode = mode) }
     fun setSpeakingMessageId(id: String?) = _uiState.update { it.copy(speakingMessageId = id) }
 

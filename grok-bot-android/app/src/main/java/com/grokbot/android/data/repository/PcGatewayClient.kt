@@ -71,6 +71,19 @@ interface PcGatewayClient {
         audioBytes: ByteArray,
         ext: String = "m4a"
     ): Result<String>
+
+    suspend fun addWorkspace(
+        config: ConnectionConfig,
+        path: String,
+        name: String? = null,
+        createIfMissing: Boolean = false,
+        initGit: Boolean = false
+    ): Result<WorkspaceMutationResponse>
+
+    suspend fun removeWorkspace(
+        config: ConnectionConfig,
+        workspaceId: String
+    ): Result<WorkspaceMutationResponse>
 }
 
 class MockPcGatewayClient : PcGatewayClient {
@@ -259,6 +272,39 @@ class MockPcGatewayClient : PcGatewayClient {
         audioBytes: ByteArray,
         ext: String
     ): Result<String> = Result.failure(UnsupportedOperationException("Mock 模式不支持 PC 语音转写"))
+
+    override suspend fun addWorkspace(
+        config: ConnectionConfig,
+        path: String,
+        name: String?,
+        createIfMissing: Boolean,
+        initGit: Boolean
+    ): Result<WorkspaceMutationResponse> {
+        delay(120)
+        val trimmed = path.trim()
+        val display = name?.takeIf { it.isNotBlank() } ?: trimmed.trimEnd('/').substringAfterLast('/').ifBlank { trimmed }
+        val fullPath = if (trimmed.startsWith("/") || trimmed.startsWith("~")) trimmed else "~/code/$trimmed"
+        val suffix = UUID.randomUUID().toString().take(8)
+        val ws = PcWorkspace(
+            id = "ws-custom-mock-$suffix",
+            computerId = "mac-local",
+            name = display,
+            path = fullPath,
+            gitBranch = if (initGit) "main" else "local",
+            paneRef = "herdr:p_${suffix.take(4)}",
+            isCustom = true,
+            gitDirty = false
+        )
+        return Result.success(WorkspaceMutationResponse(ok = true, created = createIfMissing, workspace = ws))
+    }
+
+    override suspend fun removeWorkspace(
+        config: ConnectionConfig,
+        workspaceId: String
+    ): Result<WorkspaceMutationResponse> {
+        delay(100)
+        return Result.success(WorkspaceMutationResponse(ok = true))
+    }
 
     companion object {
         fun defaultComputers(): List<PcComputerNode> = listOf(
@@ -586,6 +632,60 @@ class OkHttpPcGatewayClient(
                 shortClient.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) error("语音识别 HTTP ${res.code}")
                     json.decodeFromString<VoiceTranscribeResponse>(res.body?.string().orEmpty()).text
+                }
+            }
+        }
+    }
+
+    override suspend fun addWorkspace(
+        config: ConnectionConfig,
+        path: String,
+        name: String?,
+        createIfMissing: Boolean,
+        initGit: Boolean
+    ): Result<WorkspaceMutationResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            executeWithFallback(config) { base ->
+                val payload = json.encodeToString(
+                    WorkspaceAddRequest(
+                        path = path,
+                        name = name,
+                        createIfMissing = createIfMissing,
+                        initGit = initGit
+                    )
+                ).toRequestBody(jsonMediaType)
+                val req = buildRequest(config, "$base/v1/workspaces")
+                    .post(payload)
+                    .build()
+                shortClient.newCall(req).execute().use { res ->
+                    val raw = res.body?.string().orEmpty()
+                    if (!res.isSuccessful) {
+                        val errMsg = runCatching { json.decodeFromString<GatewayErrorEnvelope>(raw).error }.getOrNull()
+                        error(errMsg?.takeIf { it.isNotBlank() } ?: "HTTP ${res.code}")
+                    }
+                    json.decodeFromString<WorkspaceMutationResponse>(raw)
+                }
+            }
+        }
+    }
+
+    override suspend fun removeWorkspace(
+        config: ConnectionConfig,
+        workspaceId: String
+    ): Result<WorkspaceMutationResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            executeWithFallback(config) { base ->
+                val encoded = java.net.URLEncoder.encode(workspaceId, "UTF-8")
+                val req = buildRequest(config, "$base/v1/workspaces/$encoded")
+                    .delete()
+                    .build()
+                shortClient.newCall(req).execute().use { res ->
+                    val raw = res.body?.string().orEmpty()
+                    if (!res.isSuccessful) {
+                        val errMsg = runCatching { json.decodeFromString<GatewayErrorEnvelope>(raw).error }.getOrNull()
+                        error(errMsg?.takeIf { it.isNotBlank() } ?: "HTTP ${res.code}")
+                    }
+                    json.decodeFromString<WorkspaceMutationResponse>(raw)
                 }
             }
         }

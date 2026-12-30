@@ -13,6 +13,8 @@ data class PersistedAppState(
     val selectedComputerId: String = "mac-local",
     val selectedAgentId: String = "omp-main",
     val selectedWorkspaceId: String = "ws-1",
+    val pinnedWorkspaceIds: List<String> = emptyList(),
+    val recentWorkspaceIds: List<String> = emptyList(),
     val thinkingEnabled: Boolean = true,
     val deepSearchEnabled: Boolean = true,
     val requireBiometricForHighRisk: Boolean = true,

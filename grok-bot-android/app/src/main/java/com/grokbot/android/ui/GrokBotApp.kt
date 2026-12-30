@@ -178,7 +178,13 @@ fun GrokBotApp(
                             onOpenShareCard = viewModel::openShareCard,
                             onToggleReadAloud = onToggleReadAloud,
                             onPickDeviceFile = onPickDeviceFile,
-                            onShowToast = viewModel::showToast
+                            onShowToast = viewModel::showToast,
+                            onStartNewChatInProject = { wsId -> viewModel.startNewChatInProject(wsId) },
+                            onTogglePinWorkspace = viewModel::togglePinWorkspace,
+                            onCreateOrAddWorkspace = { path, createNew, initGit, cb ->
+                                viewModel.addCustomWorkspace(path, createNew, initGit, cb)
+                            },
+                            onRemoveCustomWorkspace = viewModel::removeCustomWorkspace
                         )
                     } else {
                         ConversationsHubScreen(
@@ -186,7 +192,12 @@ fun GrokBotApp(
                             onOpenVoice = { viewModel.selectTab(AppTab.VOICE) },
                             onSelectProjectFilter = viewModel::setProjectFilter,
                             onStartNewChatInProject = viewModel::startNewChatInProject,
-                            onOpenSession = viewModel::selectSession
+                            onOpenSession = viewModel::selectSession,
+                            onTogglePinWorkspace = viewModel::togglePinWorkspace,
+                            onCreateOrAddWorkspace = { path, createNew, initGit, cb ->
+                                viewModel.addCustomWorkspace(path, createNew, initGit, cb)
+                            },
+                            onRemoveCustomWorkspace = viewModel::removeCustomWorkspace
                         )
                     }
 

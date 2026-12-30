@@ -57,11 +57,16 @@ fun ChatScreen(
     onOpenShareCard: (ChatMessage) -> Unit,
     onToggleReadAloud: (String, String) -> Unit = { _, _ -> },
     onPickDeviceFile: (String) -> Unit = {},
-    onShowToast: (String) -> Unit
+    onShowToast: (String) -> Unit,
+    onStartNewChatInProject: (String) -> Unit = {},
+    onTogglePinWorkspace: (String) -> Unit = {},
+    onCreateOrAddWorkspace: (path: String, createIfMissing: Boolean, initGit: Boolean, onDone: (PcWorkspace?) -> Unit) -> Unit = { _, _, _, cb -> cb(null) },
+    onRemoveCustomWorkspace: (String) -> Unit = {}
 ) {
     val p = LocalObsidianPalette.current
     val listState = rememberLazyListState()
     var showAgentSheet by remember { mutableStateOf(false) }
+    var showWorkspaceSheet by remember { mutableStateOf(false) }
     var showAttachSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
@@ -146,11 +151,12 @@ fun ChatScreen(
 
         HorizontalDivider(color = p.hairline, thickness = 0.5.dp)
 
-        // Subtle PC Context Micro-Strip
+        // Interactive PC Workspace Context Micro-Strip (1-tap Workspace Switcher)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .clickable { showWorkspaceSheet = true }
+                .padding(horizontal = 16.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -159,14 +165,16 @@ fun ChatScreen(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(GrokIcons.Laptop, contentDescription = null, tint = p.ink3, modifier = Modifier.size(13.dp))
+                Icon(GrokIcons.Folder, contentDescription = null, tint = p.cyan, modifier = Modifier.size(13.dp))
                 Text(
-                    text = "${state.selectedComputer.name} · ${state.selectedWorkspace.name} · ${state.selectedWorkspace.paneRef}",
-                    color = p.ink3,
-                    fontSize = 10.5.sp,
+                    text = "${state.selectedWorkspace.name} (${state.selectedWorkspace.gitBranch}) · ${state.selectedWorkspace.paneRef}",
+                    color = p.ink2,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Icon(GrokIcons.ChevronDown, contentDescription = "切换工作区", tint = p.ink3, modifier = Modifier.size(13.dp))
             }
             Text(
                 text = state.connectionConfig.transportMode.label,
@@ -252,9 +260,25 @@ fun ChatScreen(
             AgentAndWorkspaceSheet(
                 state = state,
                 onSelectAgent = { onSelectAgent(it); showAgentSheet = false },
-                onSelectWorkspace = { onSelectWorkspace(it); showAgentSheet = false }
+                onOpenWorkspaceManager = {
+                    showAgentSheet = false
+                    showWorkspaceSheet = true
+                }
             )
         }
+    }
+
+    if (showWorkspaceSheet) {
+        WorkspaceSwitcherModal(
+            state = state,
+            mode = WorkspaceSwitcherMode.CHAT_ACTIVE,
+            onDismiss = { showWorkspaceSheet = false },
+            onSelectWorkspace = { ws -> if (ws != null) onSelectWorkspace(ws.id) },
+            onStartNewChat = { wsId -> onStartNewChatInProject(wsId) },
+            onTogglePin = onTogglePinWorkspace,
+            onCreateOrAddWorkspace = onCreateOrAddWorkspace,
+            onRemoveCustomWorkspace = onRemoveCustomWorkspace
+        )
     }
 
     if (showAttachSheet) {
@@ -866,7 +890,7 @@ private fun AttachmentPickerSheet(
 private fun AgentAndWorkspaceSheet(
     state: GrokBotUiState,
     onSelectAgent: (String) -> Unit,
-    onSelectWorkspace: (String) -> Unit
+    onOpenWorkspaceManager: () -> Unit
 ) {
     val p = LocalObsidianPalette.current
     Column(
@@ -907,26 +931,30 @@ private fun AgentAndWorkspaceSheet(
         }
 
         Spacer(Modifier.height(4.dp))
-        Text("Herdr 工作区与 Pane", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.ink2)
-        state.workspaces.forEach { ws ->
-            val selected = ws.id == state.selectedWorkspaceId
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) p.surface2 else p.surface1)
-                    .border(1.dp, if (selected) p.cyan else p.hairline, RoundedCornerShape(14.dp))
-                    .clickable { onSelectWorkspace(ws.id) }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("${ws.name} (${ws.gitBranch}) · ${ws.paneRef}", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = p.ink1)
-                    Text(ws.path, fontSize = 11.sp, color = p.ink3, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (selected) Icon(GrokIcons.Check, contentDescription = null, tint = p.cyan, modifier = Modifier.size(18.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(p.surface2)
+                .border(0.75.dp, p.hairline, RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenWorkspaceManager)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(GrokIcons.Folder, contentDescription = null, tint = p.cyan, modifier = Modifier.size(17.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("管理、新建或切换工作区...", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink1)
+                Text(
+                    text = "${state.selectedWorkspace.name} · 共 ${state.workspaces.count()} 个工作区",
+                    fontSize = 11.sp,
+                    color = p.ink3,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            Icon(GrokIcons.ChevronRight, contentDescription = null, tint = p.ink3, modifier = Modifier.size(16.dp))
         }
     }
 }

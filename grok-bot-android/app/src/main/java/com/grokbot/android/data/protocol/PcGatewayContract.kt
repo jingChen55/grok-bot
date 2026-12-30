@@ -65,7 +65,30 @@ data class PcWorkspace(
     val name: String,
     val path: String,
     val gitBranch: String = "main",
-    val paneRef: String = "herdr:p_84a1"
+    val paneRef: String = "herdr:p_84a1",
+    val isCustom: Boolean = false,
+    val gitDirty: Boolean = false
+)
+
+@Serializable
+data class WorkspaceAddRequest(
+    val path: String,
+    val name: String? = null,
+    val createIfMissing: Boolean = false,
+    val initGit: Boolean = false
+)
+
+@Serializable
+data class WorkspaceMutationResponse(
+    val ok: Boolean = true,
+    val created: Boolean = false,
+    val workspace: PcWorkspace? = null,
+    val workspaces: List<PcWorkspace>? = null
+)
+
+@Serializable
+data class GatewayErrorEnvelope(
+    val error: String? = null
 )
 
 @Immutable
