@@ -16,8 +16,8 @@ android {
         applicationId = "com.grokbot.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 10000
-        versionName = (project.findProperty("appVersionName") as String?) ?: "1.0.0"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 10102
+        versionName = (project.findProperty("appVersionName") as String?) ?: "1.1.2"
     }
 
     signingConfigs {
