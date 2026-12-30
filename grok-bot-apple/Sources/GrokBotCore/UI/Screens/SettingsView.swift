@@ -467,27 +467,19 @@ private struct SettingsSubpageView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Image(systemName: "shippingbox.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(p.violet)
-                    .frame(width: 22)
-                Toggle(isOn: Binding(
+            toggleRow(
+                icon: "shippingbox.fill",
+                tint: p.violet,
+                title: "内置 Mock 网关演示",
+                subtitle: "关闭后直连 LAN / Tailscale 真实 PC 节点",
+                isOn: Binding(
                     get: { store.connectionConfig.useMockGateway },
                     set: { store.connectionConfig.useMockGateway = $0; store.scheduleSave() }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("内置 Mock 网关演示")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(p.ink1)
-                        Text("关闭后直连 LAN / Tailscale 真实 PC 节点")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(p.ink3)
-                    }
-                }
-                .tint(p.cyan)
-            }
-            .padding(10)
+                ),
+                switchTint: p.cyan
+            )
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(p.surface2.opacity(0.50)))
 
             VStack(alignment: .leading, spacing: 5) {
@@ -615,23 +607,13 @@ private struct SettingsSubpageView: View {
 
     private var memoryContent: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: "brain.head.profile")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(p.violet)
-                    .frame(width: 24)
-                Toggle(isOn: $store.memoryEnabled) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("启用跨会话长期记忆")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundColor(p.ink1)
-                        Text("透明可见，支持单条立即擦除")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(p.ink3)
-                    }
-                }
-                .tint(p.violet)
-            }
+            toggleRow(
+                icon: "brain.head.profile",
+                tint: p.violet,
+                title: "启用跨会话长期记忆",
+                subtitle: "透明可见，支持单条立即擦除",
+                isOn: $store.memoryEnabled
+            )
             .padding(14)
             .grokPanel(cornerRadius: 18, fill: p.surface1.opacity(p.isDark ? 0.90 : 0.96), shadow: 10)
             .onChange(of: store.memoryEnabled) { _, _ in store.scheduleSave() }
@@ -697,50 +679,30 @@ private struct SettingsSubpageView: View {
 
     private var securityContent: some View {
         VStack(spacing: 12) {
-            VStack(spacing: 14) {
-                Toggle(isOn: $store.requireApprovalForHighRisk) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.shield.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundColor(p.ember)
-                            .frame(width: 24)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("高风险命令执行前拦截审批")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundColor(p.ink1)
-                            Text("Shell / git push / 删除前推送一键批准或拒绝（无需生物识别）")
-                                .font(.system(size: 10.5))
-                                .foregroundColor(p.ink3)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .tint(p.ember)
+            VStack(alignment: .leading, spacing: 14) {
+                toggleRow(
+                    icon: "exclamationmark.shield.fill",
+                    tint: p.ember,
+                    title: "高风险命令执行前拦截审批",
+                    subtitle: "Shell / git push / 删除前推送一键批准或拒绝（无需生物识别）",
+                    isOn: $store.requireApprovalForHighRisk
+                )
                 .onChange(of: store.requireApprovalForHighRisk) { _, _ in store.scheduleSave() }
 
                 GrokHairline()
+                    .padding(.leading, 36)
 
-                Toggle(isOn: $store.autoApproveReadOnly) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundColor(p.emerald)
-                            .frame(width: 24)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("只读工具调用自动放行")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundColor(p.ink1)
-                            Text("Read / Grep / GitStatus 无需审批打断")
-                                .font(.system(size: 10.5))
-                                .foregroundColor(p.ink3)
-                        }
-                    }
-                }
-                .tint(p.emerald)
+                toggleRow(
+                    icon: "checkmark.shield.fill",
+                    tint: p.emerald,
+                    title: "只读工具调用自动放行",
+                    subtitle: "Read / Grep / GitStatus 无需审批打断",
+                    isOn: $store.autoApproveReadOnly
+                )
                 .onChange(of: store.autoApproveReadOnly) { _, _ in store.scheduleSave() }
             }
-            .padding(14)
-            .grokPanel(cornerRadius: 19, fill: p.surface1.opacity(p.isDark ? 0.90 : 0.96), shadow: 11)
+            .padding(15)
+            .grokPanel(cornerRadius: 19, fill: p.surface1.opacity(p.isDark ? 0.90 : 0.96), shadow: 9)
 
             HStack(spacing: 8) {
                 Image(systemName: "info.circle")
@@ -753,6 +715,37 @@ private struct SettingsSubpageView: View {
             }
             .padding(.horizontal, 8)
         }
+    }
+
+    private func toggleRow(
+        icon: String,
+        tint: Color,
+        title: String,
+        subtitle: String,
+        isOn: Binding<Bool>,
+        switchTint: Color? = nil
+    ) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: 24, alignment: .center)
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(p.ink1)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundColor(p.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(switchTint ?? tint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var aboutContent: some View {
