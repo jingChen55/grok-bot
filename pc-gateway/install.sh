@@ -46,7 +46,7 @@ if [ "$NODE_MAJOR" -lt 18 ]; then
 fi
 
 echo "==> 安装目录: ${INSTALL_HOME}"
-mkdir -p "${APP_DIR}/public" "${LOG_DIR}" "${BIN_DIR}"
+mkdir -p "${APP_DIR}/public" "${APP_DIR}/lib" "${LOG_DIR}" "${BIN_DIR}"
 
 # Copy from local pc-gateway directory if available; otherwise fetch from GitHub raw
 SCRIPT_DIR=""
@@ -58,11 +58,17 @@ if [ -n "$SCRIPT_DIR" ] && [ -f "${SCRIPT_DIR}/server.mjs" ] && [ -f "${SCRIPT_D
   echo "==> 从本地目录复制服务程序..."
   cp "${SCRIPT_DIR}/server.mjs" "${APP_DIR}/server.mjs"
   cp "${SCRIPT_DIR}/public/index.html" "${APP_DIR}/public/index.html"
+  for mod in pulse.mjs discovery.mjs agent-runner.mjs; do
+    cp "${SCRIPT_DIR}/lib/${mod}" "${APP_DIR}/lib/${mod}"
+  done
   [ -f "${SCRIPT_DIR}/pi-mobile-bridge.ts" ] && cp "${SCRIPT_DIR}/pi-mobile-bridge.ts" "${APP_DIR}/pi-mobile-bridge.ts"
 else
   echo "==> 从 GitHub 拉取最新 PC Gateway 程序..."
   curl -fsSL "${REPO_RAW_BASE}/server.mjs" -o "${APP_DIR}/server.mjs"
   curl -fsSL "${REPO_RAW_BASE}/public/index.html" -o "${APP_DIR}/public/index.html"
+  for mod in pulse.mjs discovery.mjs agent-runner.mjs; do
+    curl -fsSL "${REPO_RAW_BASE}/lib/${mod}" -o "${APP_DIR}/lib/${mod}"
+  done
   curl -fsSL "${REPO_RAW_BASE}/pi-mobile-bridge.ts" -o "${APP_DIR}/pi-mobile-bridge.ts" || true
 fi
 chmod +x "${APP_DIR}/server.mjs"
@@ -191,11 +197,17 @@ case "$cmd" in
     RAW_BASE="${GROK_REPO_RAW_BASE:-https://raw.githubusercontent.com/jingChen55/grok-bot/main/pc-gateway}"
     APP_DIR="${INSTALL_HOME}/app"
     echo "==> 正在从 GitHub 检查并拉取最新 PC Agent Gateway..."
-    mkdir -p "${APP_DIR}/public"
+    mkdir -p "${APP_DIR}/public" "${APP_DIR}/lib"
     curl -fsSL "${RAW_BASE}/server.mjs" -o "${APP_DIR}/server.mjs.tmp"
     curl -fsSL "${RAW_BASE}/public/index.html" -o "${APP_DIR}/public/index.html.tmp"
+    for mod in pulse.mjs discovery.mjs agent-runner.mjs; do
+      curl -fsSL "${RAW_BASE}/lib/${mod}" -o "${APP_DIR}/lib/${mod}.tmp"
+    done
     mv "${APP_DIR}/server.mjs.tmp" "${APP_DIR}/server.mjs"
     mv "${APP_DIR}/public/index.html.tmp" "${APP_DIR}/public/index.html"
+    for mod in pulse.mjs discovery.mjs agent-runner.mjs; do
+      mv "${APP_DIR}/lib/${mod}.tmp" "${APP_DIR}/lib/${mod}"
+    done
     if curl -fsSL "${RAW_BASE}/pi-mobile-bridge.ts" -o "${APP_DIR}/pi-mobile-bridge.ts.tmp" 2>/dev/null; then
       mv "${APP_DIR}/pi-mobile-bridge.ts.tmp" "${APP_DIR}/pi-mobile-bridge.ts"
     else
