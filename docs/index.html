@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grok Bot — 手机直控本机 PC 智能体</title>
+  <meta name="description" content="跨平台本地优先移动遥控中枢，在 iPhone、Android 与 macOS 上通过局域网或 Tailscale 直连本机 omp、Claude Code、Codex 与 pi 智能体。" />
+  <link rel="icon" type="image/png" href="./assets/app-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c111b;
+      --surface: #131b2b;
+      --surface-raised: #182236;
+      --border: #1f2b40;
+      --border-strong: #2d3e5c;
+      --ink: #e8eef8;
+      --ink-muted: #8fa3bf;
+      --ink-faint: #5f7391;
+      --accent: #38bdf8;
+      --accent-ink: #06131f;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+      --container: 1120px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 520px at 78% -8%, rgba(56, 189, 248, 0.11), transparent 62%),
+        var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .wrap {
+      max-width: var(--container);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top navigation */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(12, 17, 27, 0.84);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 600;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      display: block;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .nav-links a:hover { color: var(--ink); }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .lang-btn:hover { border-color: var(--border-strong); color: var(--ink); }
+
+    .gh-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .gh-link:hover { border-color: var(--border-strong); }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 80px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.08fr);
+      gap: 48px;
+      align-items: center;
+    }
+
+    .release-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-bottom: 20px;
+    }
+
+    .release-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+
+    .release-ver {
+      font-family: var(--font-mono);
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: clamp(34px, 4.4vw, 52px);
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+      font-weight: 700;
+      max-width: 15ch;
+    }
+
+    .hero-lead {
+      margin: 0 0 28px;
+      font-size: 17px;
+      color: var(--ink-muted);
+      max-width: 48ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 26px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 600;
+      font-size: 15px;
+      border: 1px solid transparent;
+    }
+    .btn-primary:hover { filter: brightness(1.07); }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      font-weight: 500;
+      font-size: 15px;
+    }
+    .btn-secondary:hover { background: var(--surface-raised); }
+
+    .cmd-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px 10px 14px;
+      border-radius: 10px;
+      background: #090d16;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: #c5d4ea;
+      max-width: 540px;
+    }
+
+    .cmd-bar code {
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    .cmd-bar code::-webkit-scrollbar { display: none; }
+
+    .copy-btn {
+      flex: 0 0 auto;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .copy-btn:hover { background: var(--surface-raised); }
+
+    /* Interactive Bridge Simulator (the single bold centerpiece) */
+    .stage {
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      overflow: hidden;
+    }
+
+    .stage-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 13, 22, 0.55);
+    }
+
+    .stage-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .stage-tab {
+      padding: 6px 11px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+    .stage-tab[aria-selected="true"] {
+      background: var(--surface-raised);
+      border-color: var(--border-strong);
+      color: var(--ink);
+    }
+
+    .stage-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ok);
+    }
+
+    .stage-body {
+      padding: 18px;
+      min-height: 368px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .sim-pane { display: none; flex-direction: column; gap: 14px; }
+    .sim-pane.active { display: flex; }
+
+    .msg-user {
+      align-self: flex-end;
+      background: #1b2a42;
+      border: 1px solid #2b4266;
+      padding: 10px 14px;
+      border-radius: 14px 14px 4px 14px;
+      font-size: 14px;
+      max-width: 86%;
+    }
+
+    .msg-agent {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .agent-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+
+    .tool-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #0d1422;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #b7c8e0;
+    }
+
+    .tool-ok { color: var(--ok); }
+
+    .code-box {
+      margin: 0;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #090d16;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      color: #cfe0f5;
+      overflow-x: auto;
+    }
+
+    .approval-card {
+      border-radius: 12px;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.06);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .approval-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--warn);
+    }
+
+    .approval-cmd {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #090d16;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+
+    .approval-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn-approve {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 0;
+      background: var(--ok);
+      color: #052016;
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+
+    .btn-deny {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(248, 113, 113, 0.1);
+      color: #fca5a5;
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+
+    .sim-terminal {
+      padding: 11px 13px;
+      border-radius: 9px;
+      background: #090d16;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+      min-height: 78px;
+      white-space: pre-wrap;
+    }
+
+    .ws-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ws-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0e1523;
+      text-align: left;
+      width: 100%;
+    }
+
+    .ws-item.selected {
+      border-color: rgba(56, 189, 248, 0.6);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .ws-name { font-weight: 600; font-size: 14px; display: block; }
+    .ws-path { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-muted); }
+    .ws-branch { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+
+    .stage-foot {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-faint);
+      font-family: var(--font-mono);
+    }
+
+    /* Sections */
+    section {
+      padding: 76px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-head {
+      margin-bottom: 36px;
+      max-width: 62ch;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: clamp(24px, 3vw, 34px);
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+
+    .section-desc {
+      margin: 0;
+      font-size: 16px;
+      color: var(--ink-muted);
+    }
+
+    /* Download table / matrix */
+    .downloads-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .dl-panel {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .dl-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .dl-title {
+      margin: 0 0 6px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .dl-sub {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .dl-tag {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #0d1422;
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .dl-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .dl-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-raised);
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .dl-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .dl-btn.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+    .dl-btn.primary:hover { filter: brightness(1.07); color: var(--accent-ink); }
+
+    /* Architecture flow */
+    .arch-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .arch-node {
+      background: var(--surface);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .arch-node h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .arch-node p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .arch-list {
+      margin: 4px 0 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: #b7c8e0;
+    }
+
+    .arch-list li { margin-bottom: 4px; }
+
+    /* Steps sequence */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      counter-reset: step;
+    }
+
+    .step {
+      border-top: 2px solid var(--border-strong);
+      padding-top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--accent);
+    }
+
+    .step h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .step p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .step pre {
+      margin: 4px 0 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #090d16;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #cfe0f5;
+      overflow-x: auto;
+    }
+
+    footer {
+      padding: 36px 0 48px;
+      font-size: 13.5px;
+      color: var(--ink-faint);
+    }
+
+    .foot-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .foot-links {
+      display: flex;
+      gap: 20px;
+    }
+    .foot-links a:hover { color: var(--ink); }
+
+    @media (max-width: 920px) {
+      .hero-grid,
+      .downloads-grid,
+      .arch-strip,
+      .steps {
+        grid-template-columns: 1fr;
+      }
+      .nav-links { display: none; }
+      .hero { padding: 48px 0 56px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top">
+        <img src="./assets/app-icon.png" alt="Grok Bot 图标" width="28" height="28" />
+        <span>Grok Bot</span>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#downloads" data-i18n="navDownloads">客户端下载</a>
+        <a href="#architecture" data-i18n="navArch">工作原理</a>
+        <a href="#quickstart" data-i18n="navStart">快速上手</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="lang-btn" id="langToggle" type="button">EN</button>
+        <a class="gh-link" href="https://github.com/jingChen55/grok-bot" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.7 5.39-5.26 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <a class="release-pill" id="releasePill" href="https://github.com/jingChen55/grok-bot/releases/latest" target="_blank" rel="noopener">
+            <span class="release-dot" aria-hidden="true"></span>
+            <span data-i18n="latestLabel">最新版本</span>
+            <span class="release-ver" id="latestVersion">v1.1.3</span>
+          </a>
+
+          <h1 data-i18n="heroTitle">在手机上直接操控本机编程智能体</h1>
+          <p class="hero-lead" data-i18n="heroLead">
+            Grok Bot 通过零依赖的本地 PC 网关，将 Mac / Linux 上的 omp、Claude Code、Codex 与 pi 直接桥接到你的 iPhone、Android 和 macOS 客户端。代码不出内网，高危命令一键审批。
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn-primary" href="#downloads" data-i18n="ctaDownload">下载客户端</a>
+            <a class="btn-secondary" href="https://github.com/jingChen55/grok-bot/releases" target="_blank" rel="noopener" data-i18n="ctaReleases">查看所有发布版</a>
+          </div>
+
+          <div class="cmd-bar">
+            <code id="installCmd">curl -fsSL https://raw.githubusercontent.com/jingChen55/grok-bot/main/pc-gateway/install.sh | bash</code>
+            <button class="copy-btn" type="button" data-copy="installCmd" data-i18n="copyBtn">复制</button>
+          </div>
+        </div>
+
+        <div class="stage" aria-label="Grok Bot 交互预览">
+          <div class="stage-head">
+            <div class="stage-tabs" role="tablist">
+              <button class="stage-tab" type="button" role="tab" aria-selected="true" data-tab="chat" data-i18n="tabChat">流式对话</button>
+              <button class="stage-tab" type="button" role="tab" aria-selected="false" data-tab="approval" data-i18n="tabApproval">高危审批</button>
+              <button class="stage-tab" type="button" role="tab" aria-selected="false" data-tab="workspace" data-i18n="tabWorkspace">工作区切换</button>
+            </div>
+            <span class="stage-status" id="simStatus">LAN 6ms</span>
+          </div>
+
+          <div class="stage-body">
+            <div class="sim-pane active" data-pane="chat">
+              <div class="msg-user" data-i18n="simPrompt">/codex 检查 pc-gateway 鉴权和 CORS 策略并补测试</div>
+              <div class="msg-agent">
+                <div class="agent-meta">codex-cli · chrome-extension · main</div>
+                <div class="tool-row">
+                  <span>codex:shell $ node --test pc-gateway/test/*.test.mjs</span>
+                  <span class="tool-ok">11/11</span>
+                </div>
+                <pre class="code-box">export function allowedCorsOrigin(req) {
+  const origin = req?.headers?.origin;
+  if (!origin) return null;
+  const host = req?.headers?.host;
+  if (host &amp;&amp; origin === `http://${host}`) return origin;
+  return null;
+}</pre>
+              </div>
+            </div>
+
+            <div class="sim-pane" data-pane="approval">
+              <div class="approval-card">
+                <div class="approval-head">
+                  <span data-i18n="simApprovalTitle">待审批高危命令</span>
+                  <span>HIGH</span>
+                </div>
+                <div class="approval-cmd">$ git status -sb &amp;&amp; git push origin main v1.1.3</div>
+                <div class="approval-actions">
+                  <button class="btn-approve" type="button" id="simApprove" data-i18n="simApproveBtn">批准执行</button>
+                  <button class="btn-deny" type="button" id="simDeny" data-i18n="simDenyBtn">拒绝拦截</button>
+                </div>
+              </div>
+              <div class="sim-terminal" id="simTerminal">等待手机端操作（点击上方按钮模拟审批回调）...</div>
+            </div>
+
+            <div class="sim-pane" data-pane="workspace">
+              <div class="ws-list" id="wsList">
+                <button class="ws-item selected" type="button" data-ws="chrome-extension">
+                  <div>
+                    <span class="ws-name">chrome-extension</span>
+                    <span class="ws-path">~/code/chrome-extension</span>
+                  </div>
+                  <span class="ws-branch">main</span>
+                </button>
+                <button class="ws-item" type="button" data-ws="grok-gateway">
+                  <div>
+                    <span class="ws-name">grok-gateway</span>
+                    <span class="ws-path">~/code/grok-gateway</span>
+                  </div>
+                  <span class="ws-branch">release/v1.1</span>
+                </button>
+                <button class="ws-item" type="button" data-ws="new-workspace">
+                  <div>
+                    <span class="ws-name" data-i18n="simNewWs">+ 新建本地文件夹并 git init</span>
+                    <span class="ws-path">POST /v1/workspaces { createIfMissing: true }</span>
+                  </div>
+                  <span class="ws-branch">API</span>
+                </button>
+              </div>
+              <div class="sim-terminal" id="wsOutput">当前上下文已绑定 ~/code/chrome-extension (main)</div>
+            </div>
+          </div>
+
+          <div class="stage-foot">
+            <span>http://192.168.13.76:8787</span>
+            <span id="simFooterVer">Protocol v2.2</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="downloads">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="dlHeading">四端原生客户端与本地网关</h2>
+          <p class="section-desc" data-i18n="dlDesc">
+            所有安装包均由 GitHub Actions 自动构建并附带 SHA256SUMS 校验清单，安装后支持应用内自动检查更新。
+          </p>
+        </div>
+
+        <div class="downloads-grid">
+          <article class="dl-panel">
+            <div class="dl-top">
+              <div>
+                <h3 class="dl-title">Android</h3>
+                <p class="dl-sub" data-i18n="dlAndroidSub">Jetpack Compose 原生客户端，使用固定发布证书签名，支持应用内直接覆盖更新。</p>
+              </div>
+              <span class="dl-tag" id="androidMeta">APK · Android 8+</span>
+            </div>
+            <div class="dl-actions">
+              <a class="dl-btn primary" id="androidDl" href="https://github.com/jingChen55/grok-bot/releases/download/v1.1.3/grok-bot-android-v1.1.3.apk" data-i18n="dlApk">下载 Android APK</a>
+            </div>
+          </article>
+
+          <article class="dl-panel">
+            <div class="dl-top">
+              <div>
+                <h3 class="dl-title">iOS / iPadOS</h3>
+                <p class="dl-sub" data-i18n="dlIosSub">SwiftUI 原生客户端，支持 SideStore 无线自动更新源或 Sideloadly 安装。</p>
+              </div>
+              <span class="dl-tag" id="iosMeta">IPA · iOS 17+</span>
+            </div>
+            <div class="dl-actions">
+              <a class="dl-btn primary" id="iosDl" href="https://github.com/jingChen55/grok-bot/releases/download/v1.1.3/Grok-Bot-iOS-v1.1.3.ipa" data-i18n="dlIpa">下载 iOS IPA</a>
+              <button class="dl-btn" type="button" id="copyAltSource" data-i18n="copySideStore">复制 SideStore 源</button>
+            </div>
+          </article>
+
+          <article class="dl-panel">
+            <div class="dl-top">
+              <div>
+                <h3 class="dl-title">macOS</h3>
+                <p class="dl-sub" data-i18n="dlMacSub">Apple Silicon 与 Intel 通用二进制，支持自动下载、备份旧版并平滑重启更新。</p>
+              </div>
+              <span class="dl-tag" id="macMeta">ZIP · macOS 14+</span>
+            </div>
+            <div class="dl-actions">
+              <a class="dl-btn primary" id="macDl" href="https://github.com/jingChen55/grok-bot/releases/download/v1.1.3/Grok-Bot-macOS-v1.1.3.zip" data-i18n="dlMac">下载 macOS 应用</a>
+            </div>
+          </article>
+
+          <article class="dl-panel">
+            <div class="dl-top">
+              <div>
+                <h3 class="dl-title">PC Agent Gateway</h3>
+                <p class="dl-sub" data-i18n="dlGwSub">零依赖 Node.js 后台守护服务（launchd / systemd），自带本机 Web 配置与实时日志面板。</p>
+              </div>
+              <span class="dl-tag" id="gwMeta">Node.js 20+</span>
+            </div>
+            <div class="dl-actions">
+              <a class="dl-btn" id="gwDl" href="https://github.com/jingChen55/grok-bot/releases/download/v1.1.3/grok-bot-gateway-v1.1.3.tar.gz" data-i18n="dlTar">下载源码归档</a>
+              <button class="dl-btn" type="button" data-copy="installCmd" data-i18n="copyOneLiner">复制一键安装命令</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="archHeading">本地优先的协议边界</h2>
+          <p class="section-desc" data-i18n="archDesc">
+            不经过第三方中转服务器。手机只连接你自己电脑上的 8787 端口，所有审批状态、工作区目录和终端进程均由本机守护进程托管。
+          </p>
+        </div>
+
+        <div class="arch-strip">
+          <div class="arch-node">
+            <h3 data-i18n="arch1Title">移动端与桌面控制端</h3>
+            <p data-i18n="arch1Desc">Android、iOS/iPadOS 与 macOS 共用同一套网关协议与会话交互模型。</p>
+            <ul class="arch-list">
+              <li data-i18n="arch1Li1">实时 SSE 流式渲染思考过程、工具调用与代码画布</li>
+              <li data-i18n="arch1Li2">支持语音直控、工作区搜索与远程新建 Git 仓库</li>
+            </ul>
+          </div>
+
+          <div class="arch-node">
+            <h3 data-i18n="arch2Title">本机 PC Agent Gateway</h3>
+            <p data-i18n="arch2Desc">纯 Node.js ESM 模块化网关，无需 npm install，安装为系统常驻后台服务。</p>
+            <ul class="arch-list">
+              <li data-i18n="arch2Li1">Bearer Token 鉴权、本机白名单 CORS 与审批防重放状态机</li>
+              <li data-i18n="arch2Li2">60 秒命令超时熔断与 256KB 输出上限保护</li>
+            </ul>
+          </div>
+
+          <div class="arch-node">
+            <h3 data-i18n="arch3Title">本机编程智能体</h3>
+            <p data-i18n="arch3Desc">自动探测本机 PATH 中已安装的 CLI 并统一流式事件格式。</p>
+            <ul class="arch-list">
+              <li data-i18n="arch3Li1">支持 omp、Claude Code、Codex CLI、pi 与 herdr</li>
+              <li data-i18n="arch3Li2">直接读写本机代码目录，不上传私有源码</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="startHeading">三步完成部署</h2>
+          <p class="section-desc" data-i18n="startDesc">
+            在 Mac 或 Linux 上启动一次网关后，电脑开机即自动常驻运行。
+          </p>
+        </div>
+
+        <div class="steps">
+          <div class="step">
+            <span class="step-num">01</span>
+            <h3 data-i18n="step1Title">在电脑上安装常驻网关</h3>
+            <p data-i18n="step1Desc">安装脚本会自动生成随机访问令牌并注册 launchd / systemd 后台服务。</p>
+            <pre>curl -fsSL https://raw.githubusercontent.com/jingChen55/grok-bot/main/pc-gateway/install.sh | bash</pre>
+          </div>
+
+          <div class="step">
+            <span class="step-num">02</span>
+            <h3 data-i18n="step2Title">查看局域网地址与令牌</h3>
+            <p data-i18n="step2Desc">随时在终端查看状态、实时日志或执行在线升级。</p>
+            <pre>grok-gateway status
+grok-gateway upgrade</pre>
+          </div>
+
+          <div class="step">
+            <span class="step-num">03</span>
+            <h3 data-i18n="step3Title">在手机端配对连接</h3>
+            <p data-i18n="step3Desc">填入局域网地址或 Tailscale IP 与 Bearer Token，USB 连接 Android 时可执行端口转发。</p>
+            <pre>adb reverse tcp:8787 tcp:8787</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <span>Grok Bot · Local-first PC Agent Controller</span>
+      <div class="foot-links">
+        <a href="https://github.com/jingChen55/grok-bot" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/jingChen55/grok-bot/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://raw.githubusercontent.com/jingChen55/grok-bot/main/altstore-source.json" target="_blank" rel="noopener">SideStore Source</a>
+        <a href="https://github.com/jingChen55/grok-bot/blob/main/docs/PC_GATEWAY_PROTOCOL.md" target="_blank" rel="noopener" data-i18n="protocolDoc">网关协议文档</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
