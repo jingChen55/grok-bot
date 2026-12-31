@@ -18,10 +18,12 @@ targets:
     sources:
       - path: Sources/GrokBotCore
       - path: Sources/GrokBotApp
+      - path: Resources/Assets.xcassets
     settings:
       base:
         PRODUCT_NAME: "Grok Bot"
         PRODUCT_BUNDLE_IDENTIFIER: com.grokbot.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         CODE_SIGN_STYLE: Automatic
