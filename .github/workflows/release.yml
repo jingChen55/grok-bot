@@ -64,12 +64,17 @@ jobs:
         with:
           gradle-version: 9.8.2
 
-      - name: Decode Release Keystore (optional)
-        if: env.ANDROID_KEYSTORE_B64 != ''
+      - name: Decode Release Keystore (if configured)
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          echo "$ANDROID_KEYSTORE_B64" | base64 -d > grok-bot-android/release.keystore
+          if [ -n "${ANDROID_KEYSTORE_B64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > grok-bot-android/release.keystore
+            test -s grok-bot-android/release.keystore
+            echo "Decoded release keystore ($(wc -c < grok-bot-android/release.keystore) bytes)"
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 not set; falling back to ephemeral debug keystore"
+          fi
 
       - name: Build Android APK
         working-directory: grok-bot-android
@@ -168,7 +173,7 @@ jobs:
       - name: Package PC Agent Gateway
         run: |
           tar -czf "grok-bot-gateway-${{ needs.meta.outputs.tag }}.tar.gz" \
-            -C pc-gateway server.mjs public install.sh uninstall.sh pi-mobile-bridge.ts README.md
+            -C pc-gateway server.mjs lib public install.sh uninstall.sh pi-mobile-bridge.ts README.md
 
       - name: Upload Gateway artifact
         uses: actions/upload-artifact@v4
